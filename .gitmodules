@@ -1,0 +1,3 @@
+[submodule "LocalReader-Plus"]
+	path = LocalReader-Plus
+	url = https://github.com/curium-rp/LocalReader-Plus
