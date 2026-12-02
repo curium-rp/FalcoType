@@ -1,0 +1,89 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>FalcoType Autopilot</title>
+<link rel="stylesheet" href="/js/debug/autopilot-view.css">
+</head>
+<body>
+<header class="bar">
+  <span class="dot" data-out="dot"></span>
+  <h1>Autopilot</h1>
+  <span class="phase" data-out="phase">idle</span>
+  <span class="grow"></span>
+  <button data-act="start" class="primary">Start</button>
+  <button data-act="pause">Pause</button>
+  <button data-act="step">Step</button>
+  <button data-act="stop">Stop</button>
+  <span class="activity" data-out="activity" data-kind="info" title=""></span>
+</header>
+<main>
+  <section class="card info">
+    <div class="chips" data-out="chips"></div>
+    <div class="stats">
+      <div><b data-out="time">0:00</b><span>time</span></div>
+      <div><b data-out="stroke-count">0</b><span>strokes</span></div>
+      <div><b data-out="sentences">0</b><span>sentences</span></div>
+      <div><b data-out="issues">0</b><span>issues</span></div>
+    </div>
+    <div class="controls">
+      <label>Speed <input type="range" min="2" max="10" step="0.5" value="3" data-field="speed"><output data-out="speed">3 /s</output></label>
+      <label>Timer <select data-field="timer">
+        <option value="0">No limit</option><option value="60">1 min</option><option value="300">5 min</option>
+        <option value="900">15 min</option><option value="1800">30 min</option></select></label>
+      <label><input type="checkbox" data-field="halt" checked> Pause on issue</label>
+      <label data-out="plover-label"><input type="checkbox" data-field="plover"> Compare with Plover</label>
+    </div>
+  </section>
+  <section class="card helper-card">
+    <div class="controls">
+      <h2>Helper debug</h2>
+      <button data-act="helper-dump" title="Look up every word of the paragraph Book is on, as the Helper does, and save it as text">Dump current paragraph</button>
+    </div>
+    <p class="path" data-out="dump-path"></p>
+  </section>
+  <section class="card monitor">
+    <div class="monitor-bar">
+      <div class="seg" role="group" aria-label="Monitor">
+        <button data-tab="strokes" aria-pressed="true">Strokes</button><button data-tab="log" aria-pressed="false">Log</button>
+      </div>
+      <span class="grow"></span>
+      <button data-act="clear" title="Clear the strokes and the event log">Clear</button>
+    </div>
+    <div class="pane" data-pane="strokes">
+    <div class="controls">
+      <span class="muted" data-out="stroke-selection">0 shown</span>
+      <button class="push" data-copy="strokes" title="Copy the selected strokes, or all of them when none is selected, as tab-separated text">Copy</button>
+    </div>
+    <div class="table-wrap" data-out="table-wrap">
+      <table>
+        <thead><tr><th>#</th><th>raw</th><th>caret</th><th>output</th><th>status</th></tr></thead>
+        <tbody data-out="stroke-rows"></tbody>
+      </table>
+    </div>
+    <details class="legend-box">
+      <summary>Symbols</summary>
+      <p class="legend">
+        <span><i class="s-done">+</i> finished</span><span><i class="s-open">~</i> in progress</span><span><i class="s-skip">×</i> skipped</span>
+        <span><i class="s-undo">*</i> Undo</span><span><i class="s-undone">−</i> undone</span><span><i class="s-cmd">◆</i> command</span>
+        <span><i class="s-cmd">⏎</i> Enter</span><span><i class="s-skip">!</i> issue</span><span><i class="s-warn">?</i> no hint</span>
+        <span><i class="s-skip">≠</i> Plover differs</span>
+      </p>
+    </details>
+    </div>
+    <div class="pane" data-pane="log" hidden>
+    <div class="controls"><span class="muted" data-out="count">empty</span></div>
+    <div class="log" data-out="log" title="Click a line to start the range (alone it runs to the end), click another to end it, click again to clear"></div>
+    <div class="controls">
+      <label># <input type="number" min="1" data-field="from" placeholder="from"></label>
+      <label>– <input type="number" min="1" data-field="to" placeholder="to"></label>
+      <button data-act="save">Save range</button><button data-act="save-all">Save all</button>
+    </div>
+    <p class="path" data-out="path"></p>
+    </div>
+  </section>
+</main>
+<script type="module" src="/js/debug/autopilot-view.js"></script>
+</body>
+</html>

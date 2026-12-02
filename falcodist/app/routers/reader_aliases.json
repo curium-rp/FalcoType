@@ -1,0 +1,5 @@
+{
+  "api.js": "reader/localreader-api.js",
+  "state.js": "core/state.js",
+  "ui.js": "core/ui.js"
+}

@@ -1,0 +1,1964 @@
+/*= Used as contents/practice area =*/
+:root {
+  --reader-font-family: Georgia, serif;
+  --reader-font-size: 26px;
+  --reader-font-weight: 400;
+  --reader-font-thickness: 0;
+  --reader-font-stroke: calc(var(--reader-font-thickness, 0) * 0.0025em);
+  --reader-line-height: 1.8;
+  /* Line Spacing adds to this gap (in em), in Practice and in Book alike. */
+  --line-gap: 0.85;
+  --reader-paragraph-spacing: 1.1em;
+  --reader-text-align: justify;
+  --reader-text-indent: 1.1em;
+  --reader-h1-align: center;
+  --reader-h2-align: left;
+  --reader-h3-align: left;
+  --reader-margin-left: 25%;
+  --reader-margin-right: 25%;
+  --reader-content-width: 100%;
+  --reader-lr-margin: 32px;
+ /* Auto-merge formula: expands padding below 1.50 line-height to fuse lines; shrinks above 1.50 to preserve line gap */
+  --highlight-pad-y: max(
+    calc((1.5 - var(--reader-line-height)) * 0.5 * var(--reader-font-size)),
+    clamp(0px, calc((var(--reader-line-height) - 1.28) * 0.5 * var(--reader-font-size) - 1px), calc(0.06 * var(--reader-font-size)))
+  );
+}
+
+.chapter-text {
+  width: var(--reader-content-width);
+  max-width: calc(100% - var(--reader-margin-left, var(--reader-lr-margin, 0px)) - var(--reader-margin-right, var(--reader-lr-margin, 0px)));
+  margin-inline: auto !important;
+  padding-inline-start: var(--reader-margin-left, var(--reader-lr-margin)) !important;
+  padding-inline-end: var(--reader-margin-right, var(--reader-lr-margin)) !important;
+  box-sizing: content-box;
+  font-family: var(--reader-font-family, Georgia, serif);
+  font-size: var(--reader-font-size, 18px);
+  font-weight: var(--reader-font-weight, 400);
+  -webkit-text-stroke: var(--reader-font-stroke, 0px) currentColor;
+  paint-order: stroke fill;
+  line-height: var(--reader-line-height, 1.8);
+  color: var(--text-content);
+  text-align: var(--reader-text-align, justify);
+  column-count: 1;
+  height: auto;
+  column-gap: 0;
+}
+
+.chapter-text p {
+  margin-bottom: var(--reader-paragraph-spacing, 1.1em);
+  line-height: inherit;
+  text-align: var(--reader-text-align, justify);
+  text-align-last: auto;
+  text-indent: 0;
+  widows: 2;
+  orphans: 2;
+}
+
+.chapter-text ruby {
+  ruby-position: over;
+  ruby-align: center;
+  padding-top: 0.45em;
+}
+
+.chapter-text rt {
+  font-size: 0.65em;
+  line-height: 1;
+  text-align: center;
+  user-select: none;
+  font-weight: inherit;
+  font-style: inherit;
+}
+
+.chapter-text.indent-on.indent-all p {
+  text-indent: var(--reader-text-indent, 1.1em);
+}
+
+.chapter-text.indent-on.indent-follow p + p {
+  text-indent: var(--reader-text-indent, 1.1em);
+}
+
+.chapter-text.hyphens-on {
+  hyphens: auto;
+  -webkit-hyphens: auto;
+  overflow-wrap: break-word;
+  word-break: normal;
+  hyphenate-limit-chars: 5 2 2;
+}
+
+.chapter-text.hyphens-on :is(h1, h2, h3, h4, h5, h6, .book-heading, s, img) {
+  hyphens: none;
+  -webkit-hyphens: none;
+}
+
+.chapter-text:not(.hyphens-on) {
+  hyphens: none;
+  -webkit-hyphens: none;
+}
+
+.chapter-text br {
+  display: block;
+  content: "";
+  height: 1em;
+  margin: 0;
+}
+
+.chapter-text n,
+.chapter-text .sentence {
+  display: inline;
+  transition: background-color 0.2s, color 0.2s;
+  cursor: pointer;
+  border-radius: 2px;
+  padding-top: 1px;
+  padding-bottom: 1px;
+  padding-left: 2px;
+  padding-right: 2px;
+  margin: 0;
+  border-left: none;
+  -webkit-box-decoration-break: slice;
+  box-decoration-break: slice;
+}
+
+.chapter-text n:hover,
+.chapter-text .sentence:hover {
+  background-color: rgba(255, 255, 255, 0.05);
+}
+
+.chapter-text n.active-sentence,
+.chapter-text .sentence.active-sentence {
+  background-color: var(--bg-active-sentence) !important;
+  color: var(--text-active-sentence) !important;
+  box-shadow: none !important;
+  outline: none !important;
+  border: none !important;
+  padding-top: var(--highlight-pad-y);
+  padding-bottom: var(--highlight-pad-y);
+  padding-left: calc(0.09 * var(--reader-font-size));
+  padding-right: calc(0.09 * var(--reader-font-size));
+  margin: 0 !important;
+}
+
+.chapter-text h1,
+.chapter-text h2,
+.chapter-text h3,
+.chapter-text h4,
+.chapter-text h5,
+.chapter-text h6,
+.chapter-text .book-heading {
+  display: block !important;
+  clear: both;
+  color: var(--text-content, inherit) !important;
+  font-weight: 700 !important;
+  font-family: var(--reader-font-family, Georgia, serif);
+  margin-top: 1em !important;
+  margin-bottom: 0.4em !important;
+  line-height: 1.25;
+  --highlight-pad-y: 0px;
+  text-indent: 0 !important;
+  text-align: left;
+}
+
+/* Multi-line consecutive headers: eliminate excessive spacing between title lines */
+.chapter-text :is(h1, h2, h3, h4, h5, h6, .book-heading):has(+ :is(h1, h2, h3, h4, h5, h6, .book-heading)) {
+  margin-bottom: 0.15em !important;
+  border-bottom: none !important;
+  padding-bottom: 0 !important;
+}
+
+.chapter-text :is(h1, h2, h3, h4, h5, h6, .book-heading) + :is(h1, h2, h3, h4, h5, h6, .book-heading) {
+  margin-top: 0.15em !important;
+}
+
+.chapter-text :is(h1, h2, h3, h4, h5, h6, .book-heading) n,
+.chapter-text :is(h1, h2, h3, h4, h5, h6, .book-heading) .sentence {
+  --highlight-pad-y: 0px;
+  padding-top: 0;
+  padding-bottom: 0;
+}
+
+.chapter-text h1 *,
+.chapter-text h2 *,
+.chapter-text h3 *,
+.chapter-text h4 *,
+.chapter-text h5 *,
+.chapter-text h6 * {
+  font-weight: inherit !important;
+  font-size: inherit !important;
+}
+
+.chapter-text :is(h1, h2, h3, h4, h5, h6, .book-heading) rt {
+  font-size: 0.65em !important;
+}
+
+.chapter-text h1,
+.chapter-text .book-heading.h1 {
+  font-size: 2em;
+  text-align: var(--reader-h1-align, center);
+  border-bottom: 2px solid currentColor;
+  opacity: 0.9;
+  padding-bottom: 0.2em;
+}
+
+.chapter-text h2,
+.chapter-text .book-heading.h2 {
+  font-size: 1.75em;
+  text-align: var(--reader-h2-align, left);
+}
+
+.chapter-text h3,
+.chapter-text .book-heading.h3 {
+  font-size: 1.5em;
+  text-align: var(--reader-h3-align, left);
+}
+
+.chapter-text h4 { font-size: 1.25em; }
+.chapter-text h5 { font-size: 1.1em; }
+.chapter-text h6 { font-size: 1em; }
+
+.chapter-text s {
+  text-decoration: none !important;
+  display: block !important;
+  width: 100%;
+  text-align: center !important;
+  margin: 1em 0 !important;
+  color: #71717a;
+  letter-spacing: 0.5em;
+  text-indent: 0.5em;
+  font-size: 1.2em;
+  transition: all 0.4s ease;
+}
+
+/* Prevent massive gaps when a header is the very first element on a page */
+.chapter-text > :first-child:is(h1, h2, h3, h4, h5, h6, .book-heading),
+.chapter-text > div:first-child > :first-child:is(h1, h2, h3, h4, h5, h6, .book-heading) {
+  margin-top: 0.15em !important; 
+}
+
+/* Prevent paragraph top-margin from fighting the heading's golden 0.618em bottom-margin */
+.chapter-text :is(h1, h2, h3, h4, h5, h6, .book-heading) + p,
+.chapter-text :is(h1, h2, h3, h4, h5, h6, .book-heading) + div > p:first-child {
+  margin-top: 0 !important;
+}
+
+.chapter-text s.active-sentence {
+  background-color: transparent !important;
+  box-shadow: none !important;
+  border: none !important;
+}
+
+.typo-float-menu {
+  position: fixed;
+  z-index: 1100;
+  width: 280px;
+  max-height: min(82vh, 640px);
+  display: none;
+  flex-direction: column;
+  background: #18181b;
+  border: 1px solid #3f3f46;
+  border-radius: 12px;
+  box-shadow:
+    0 18px 50px rgba(0, 0, 0, 0.55),
+    0 0 0 1px rgba(255, 255, 255, 0.04);
+  overflow: hidden;
+}
+
+.typo-float-menu.open {
+  display: flex;
+}
+
+.typo-float-header {
+  padding: 0.7rem 0.85rem 0.5rem;
+  border-bottom: 1px solid #27272a;
+  flex-shrink: 0;
+}
+
+.typo-float-body {
+  padding: 0.75rem 0.85rem 0.9rem;
+  overflow-y: auto;
+  overflow-x: hidden;
+}
+
+.typo-row {
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+}
+
+.typo-row.hidden {
+  display: none !important;
+}
+
+.typo-label {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 10px;
+  font-weight: 700;
+  color: #71717a;
+  text-transform: uppercase;
+  letter-spacing: 0.12em;
+}
+
+.typo-switch-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  min-height: 28px;
+}
+
+.typo-switch-row .typo-label {
+  flex: 1;
+  min-width: 0;
+  margin: 0;
+  white-space: normal;
+  line-height: 1.3;
+}
+
+.typo-switch {
+  appearance: none;
+  -webkit-appearance: none;
+  width: 36px;
+  height: 20px;
+  padding: 0;
+  border: none;
+  border-radius: 999px;
+  background: #3f3f46;
+  position: relative;
+  cursor: pointer;
+  flex-shrink: 0;
+  transition: background 0.15s ease;
+}
+
+.typo-switch::after {
+  content: "";
+  position: absolute;
+  top: 2px;
+  left: 2px;
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  background: #a1a1aa;
+  transition: left 0.15s ease, background 0.15s ease;
+}
+
+.typo-switch.on {
+  background: #2563eb;
+}
+
+.typo-switch.on::after {
+  left: 18px;
+  background: #ffffff;
+}
+
+.typo-pp-btn {
+  font-size: 9px;
+  font-weight: 800;
+  letter-spacing: 0.04em;
+  padding: 0.15rem 0.4rem;
+  border-radius: 0.35rem;
+  border: 1px solid #3f3f46;
+  background: #18181b;
+  color: #71717a;
+  cursor: pointer;
+  line-height: 1.2;
+}
+
+.typo-pp-btn:hover {
+  color: #d4d4d8;
+  border-color: #52525b;
+}
+
+.typo-pp-btn.active {
+  color: #60a5fa;
+  border-color: #2563eb;
+  background: rgba(37, 99, 235, 0.18);
+}
+
+.typo-margin-pair {
+  display: flex;
+  flex-direction: column;
+  gap: 0.4rem;
+}
+
+.typo-margin-side {
+  display: flex;
+  align-items: center;
+  gap: 0.45rem;
+}
+
+.typo-margin-letter {
+  flex-shrink: 0;
+  min-width: 1.6rem;
+  width: auto;
+  font-size: 10px;
+  font-weight: 800;
+  color: #71717a;
+}
+
+.typo-margin-val {
+  flex-shrink: 0;
+  min-width: 2.8rem;
+  text-align: right;
+  font-size: 10px;
+}
+
+/* =========================================================
+   CALIBRATED THEME TEXT GLOW HIGHLIGHTS (< 1.45 Line-Height)
+===IF used line space set < 145% it will change to glow highlights*/
+
+/* Default Dark */
+/* Default Dark - Dimmed Lavender / Violet Glow */
+body.tight-highlight-mode .chapter-text n.active-sentence,
+body.tight-highlight-mode .chapter-text .sentence.active-sentence {
+  background-color: transparent !important;
+  padding: 0 !important;
+  border-radius: 0 !important;
+  color: #c4b5fd !important;
+  text-shadow: 0 0 3px rgba(168, 85, 247, 0.18) !important;
+}
+body.tight-highlight-mode .chapter-text n:hover,
+body.tight-highlight-mode .chapter-text .sentence:hover {
+  background-color: transparent !important;
+  text-shadow: 0 0 3px rgba(192, 132, 252, 0.1) !important;
+}
+
+/* Dark Soft (Subtle Silver Lift) */
+[data-theme="dark-soft"] body.tight-highlight-mode .chapter-text .active-sentence,
+[data-theme="dark-soft"] body.tight-highlight-mode .chapter-text n.active-sentence {
+  color: #b4b4b8 !important;
+  text-shadow: 0 0 4px rgba(255, 255, 255, 0.18) !important;
+}
+[data-theme="dark-soft"] body.tight-highlight-mode .chapter-text .sentence:hover,
+[data-theme="dark-soft"] body.tight-highlight-mode .chapter-text n:hover {
+  text-shadow: 0 0 3px rgba(255, 255, 255, 0.08) !important;
+}
+
+/* Soft White (Charcoal Ink Depth - No Electric Blue) */
+[data-theme="soft-white"] body.tight-highlight-mode .chapter-text .active-sentence,
+[data-theme="soft-white"] body.tight-highlight-mode .chapter-text n.active-sentence {
+  color: #18181b !important;
+  text-shadow: 0 0 4px rgba(0, 0, 0, 0.15) !important;
+}
+[data-theme="soft-white"] body.tight-highlight-mode .chapter-text .sentence:hover,
+[data-theme="soft-white"] body.tight-highlight-mode .chapter-text n:hover {
+  text-shadow: 0 0 3px rgba(0, 0, 0, 0.08) !important;
+}
+
+/* Sepia Contrast (Muted Amber) */
+[data-theme="sepia-contrast"] body.tight-highlight-mode .chapter-text .active-sentence,
+[data-theme="sepia-contrast"] body.tight-highlight-mode .chapter-text n.active-sentence {
+  color: #1c150e !important;
+  text-shadow: 0 0 4px rgba(180, 83, 9, 0.25) !important;
+}
+[data-theme="sepia-contrast"] body.tight-highlight-mode .chapter-text .sentence:hover,
+[data-theme="sepia-contrast"] body.tight-highlight-mode .chapter-text n:hover {
+  text-shadow: 0 0 3px rgba(180, 83, 9, 0.1) !important;
+}
+
+/* Sepia Soft (Warm Espresso) */
+[data-theme="sepia-soft"] body.tight-highlight-mode .chapter-text .active-sentence,
+[data-theme="sepia-soft"] body.tight-highlight-mode .chapter-text n.active-sentence {
+  color: #382313 !important;
+  text-shadow: 0 0 4px rgba(120, 53, 15, 0.2) !important;
+}
+[data-theme="sepia-soft"] body.tight-highlight-mode .chapter-text .sentence:hover,
+[data-theme="sepia-soft"] body.tight-highlight-mode .chapter-text n:hover {
+  text-shadow: 0 0 3px rgba(120, 53, 15, 0.08) !important;
+}
+
+/* Twilight (Soft Periwinkle) */
+[data-theme="twilight"] body.tight-highlight-mode .chapter-text .active-sentence,
+[data-theme="twilight"] body.tight-highlight-mode .chapter-text n.active-sentence {
+  color: #cad1e7 !important;
+  text-shadow: 0 0 4px rgba(130, 170, 255, 0.35) !important;
+}
+[data-theme="twilight"] body.tight-highlight-mode .chapter-text .sentence:hover,
+[data-theme="twilight"] body.tight-highlight-mode .chapter-text n:hover {
+  text-shadow: 0 0 3px rgba(130, 170, 255, 0.12) !important;
+}
+
+/* Crimson Red */
+[data-theme="vscode-red"] body.tight-highlight-mode .chapter-text .active-sentence,
+[data-theme="vscode-red"] body.tight-highlight-mode .chapter-text n.active-sentence {
+  color: #ffe4ec !important;
+  text-shadow: 0 0 4px rgba(244, 63, 94, 0.35) !important;
+}
+[data-theme="vscode-red"] body.tight-highlight-mode .chapter-text .sentence:hover,
+[data-theme="vscode-red"] body.tight-highlight-mode .chapter-text n:hover {
+  text-shadow: 0 0 3px rgba(244, 63, 94, 0.15) !important;
+}
+
+/* Rosé Pine */
+[data-theme="rose-pine"] body.tight-highlight-mode .chapter-text .active-sentence,
+[data-theme="rose-pine"] body.tight-highlight-mode .chapter-text n.active-sentence {
+  color: #f2e9de !important;
+  text-shadow: 0 0 4px rgba(235, 111, 146, 0.3) !important;
+}
+[data-theme="rose-pine"] body.tight-highlight-mode .chapter-text .sentence:hover,
+[data-theme="rose-pine"] body.tight-highlight-mode .chapter-text n:hover {
+  text-shadow: 0 0 3px rgba(235, 111, 146, 0.12) !important;
+}
+
+/* Tokyo Purple */
+[data-theme="purple-night"] body.tight-highlight-mode .chapter-text .active-sentence,
+[data-theme="purple-night"] body.tight-highlight-mode .chapter-text n.active-sentence {
+  color: #f5f3ff !important;
+  text-shadow: 0 0 4px rgba(192, 132, 252, 0.35) !important;
+}
+[data-theme="purple-night"] body.tight-highlight-mode .chapter-text .sentence:hover,
+[data-theme="purple-night"] body.tight-highlight-mode .chapter-text n:hover {
+  text-shadow: 0 0 3px rgba(192, 132, 252, 0.15) !important;
+}
+
+/* ==========================================================================
+   PRACTICE STAGE & CANVAS (Content Area Separation)
+   ========================================================================== */
+
+body.practice-mode #readerContent {
+  flex: 1;
+  min-height: 0;
+  padding-top: 12px;
+  padding-bottom: 12px;
+  align-items: stretch;
+}
+
+body.practice-mode .lesson-page {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-height: 0;
+  max-width: none;
+  padding-bottom: 8px;
+}
+
+body.practice-mode .lesson-main {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-height: 0;
+}
+
+.lesson-page {
+  width: 100%;
+  max-width: 1080px;
+  margin: 0 auto;
+  padding: 8px 20px 32px;
+  color: var(--text-content, #e2e0e5);
+  box-sizing: border-box;
+}
+
+.lesson-page.hidden {
+  display: none;
+}
+
+.lesson-main {
+  position: relative;
+}
+
+.lesson-canvas {
+  position: relative;
+  min-height: 0;
+  margin: 6vh auto 0;
+  padding: 0 8px;
+  background: transparent;
+  border: 0;
+  box-sizing: border-box;
+}
+
+body.practice-mode .lesson-canvas {
+  flex: 1;
+  margin: 0;
+  min-height: 280px;
+}
+
+.lesson-canvas.hidden,
+.lesson-footer.hidden,
+.custom-lesson.hidden,
+.practice-bars.hidden {
+  display: none !important;
+}
+
+.lesson-add-btn,
+.lesson-btn-primary {
+  border-color: #9880c2;
+  color: #faf9fb;
+  background: #3c3941;
+}
+
+.lesson-add-btn {
+  min-width: 160px;
+  height: 36px;
+  padding: 0 16px;
+  border-radius: 4px;
+  border: 1px solid #9880c2;
+  background: #3c3941;
+  color: #faf9fb;
+  font-size: 14px;
+  cursor: pointer;
+}
+
+.lesson-add-btn:hover,
+.lesson-btn-primary:hover {
+  background: #504c57;
+}
+
+/* Add / Edit lesson: one centered card. Name and group first, material, then
+   one action row on the right, read left to right as least to most committed. */
+.custom-lesson {
+  width: 100%;
+  max-width: 760px;
+  margin: 24px auto 0;
+  padding: 22px 28px 24px;
+  background: #232027;
+  border: 1px solid #3c3941;
+  border-radius: 6px;
+  box-sizing: border-box;
+}
+
+.custom-lesson-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 16px;
+  margin-bottom: 18px;
+}
+
+.custom-lesson-head h2 {
+  margin: 0;
+  font-size: 20px;
+  font-weight: 700;
+  color: #faf9fb;
+}
+
+.custom-lesson .custom-lesson-subtitle {
+  margin: 2px 0 0;
+  font-size: 13px;
+  color: #a6a1af;
+}
+
+.custom-lesson-close {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 30px;
+  padding: 0 10px;
+  border-radius: 4px;
+  border: 1px solid #504c57;
+  background: transparent;
+  color: #c9c5cf;
+  cursor: pointer;
+  transition: background-color 120ms ease, color 120ms ease;
+}
+
+.custom-lesson-close kbd {
+  font: 600 11px/1 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  color: inherit;
+}
+
+.custom-lesson-close:hover {
+  background: #3c3941;
+  color: #faf9fb;
+}
+
+.custom-lesson-fields {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: 12px 16px;
+  margin-bottom: 16px;
+}
+
+.custom-lesson-field {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+}
+
+.custom-lesson label {
+  display: block;
+  margin: 0;
+  color: #e2e0e5;
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.custom-lesson-field input,
+.custom-lesson-field select {
+  width: 100%;
+  height: 34px;
+  box-sizing: border-box;
+  padding: 0 10px;
+  border: 1px solid #504c57;
+  border-radius: 4px;
+  background: #16141a;
+  color: #faf9fb;
+  font-size: 14px;
+  outline: none;
+}
+
+.custom-lesson-field input:focus,
+.custom-lesson-field select:focus {
+  border-color: #9880c2;
+  box-shadow: 0 0 0 1px #9880c2;
+}
+
+.custom-lesson-group {
+  display: flex;
+  gap: 6px;
+}
+
+.custom-lesson-group [hidden] {
+  display: none;
+}
+
+.custom-lesson-pick-group {
+  flex: 0 0 34px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  height: 34px;
+  border: 1px solid #504c57;
+  border-radius: 4px;
+  background: transparent;
+  color: #a6a1af;
+  cursor: pointer;
+}
+
+.custom-lesson-pick-group:hover {
+  background: #3c3941;
+  color: #faf9fb;
+}
+
+.custom-lesson .custom-lesson-material-label {
+  margin-bottom: 6px;
+}
+
+.custom-lesson-material-label span {
+  margin-left: 6px;
+  font-weight: 400;
+  color: #868091;
+}
+
+.custom-lesson textarea {
+  display: block;
+  width: 100%;
+  min-height: 240px;
+  box-sizing: border-box;
+  padding: 10px 12px;
+  border: 1px solid #504c57;
+  border-radius: 4px;
+  background: #0f0e11;
+  color: #e2e0e5;
+  font: 15px/1.5 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  tab-size: 12;
+  resize: vertical;
+  outline: none;
+}
+
+.custom-lesson textarea:focus {
+  border-color: #ecb255;
+  box-shadow: 0 0 0 1px #ecb255;
+}
+
+.custom-lesson .custom-lesson-status {
+  min-height: 18px;
+  margin: 8px 0 0;
+  font-size: 13px;
+  color: #a6a1af;
+}
+
+.custom-lesson-status .is-warn {
+  color: #ecb255;
+}
+
+.custom-lesson .custom-lesson-error {
+  margin: 6px 0 0;
+  color: #f0a0b8;
+  font-size: 13px;
+}
+
+.custom-lesson-actions {
+  display: flex;
+  justify-content: flex-end;
+  align-items: center;
+  gap: 8px;
+  margin-top: 16px;
+}
+
+.lesson-btn.lesson-btn-quiet {
+  border-color: transparent;
+  background: transparent;
+}
+
+.lesson-btn.lesson-btn-quiet:hover {
+  background: #3c3941;
+}
+
+.custom-lesson-actions .lesson-btn {
+  color: #e2e0e5;
+}
+
+.custom-lesson-actions .lesson-btn.lesson-btn-primary {
+  border-color: #9880c2;
+  background: #6d5a91;
+  color: #faf9fb;
+  font-weight: 600;
+}
+
+.custom-lesson-actions .lesson-btn.lesson-btn-primary:hover {
+  background: #7d68a5;
+}
+
+.custom-lesson-actions .lesson-btn:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+.practice-input.mt-capture {
+  position: fixed;
+  left: 0;
+  top: 0;
+  width: 1px;
+  height: 1px;
+  min-height: 0;
+  padding: 0;
+  margin: 0;
+  border: 0;
+  opacity: 0;
+  pointer-events: none;
+  resize: none;
+  box-shadow: none;
+}
+
+.lesson-footer {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 16px 20px;
+  margin-top: 14px;
+}
+
+.lesson-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 32px;
+  padding: 0 12px;
+  border-radius: 4px;
+  border: 1px solid #504c57;
+  background: #232027;
+  color: #868091;
+  font-size: 13px;
+  cursor: pointer;
+}
+
+.lesson-btn:hover {
+  color: #e2e0e5;
+  background: #3c3941;
+}
+
+.lesson-btn.is-on {
+  color: #c4b5fd;
+  border-color: #9880c2;
+}
+
+.practice-scores {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: 0 0 8px;
+  font-size: 12px;
+  color: var(--text-muted, #a6a1af);
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  cursor: default;
+}
+
+.practice-scores.hidden,
+.practice-stroke-alts.hidden,
+.practice-bar-metrics.hidden {
+  display: none;
+}
+
+.practice-scores strong {
+  color: var(--steno-on, #c4b5fd);
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-weight: 700;
+}
+
+.practice-input {
+  width: 100%;
+  min-height: 34px;
+  padding: 4px 8px;
+  border-radius: 4px;
+  border: 2px solid #ecb255;
+  background: transparent;
+  color: transparent;
+  caret-color: #e2e0e5;
+  font-size: 16px;
+  line-height: 1.5;
+  resize: none;
+  outline: none;
+  box-sizing: border-box;
+}
+
+.practice-input:focus {
+  border-color: #ecb255;
+  outline: 2px solid #0f0e11;
+  outline-offset: -4px;
+  box-shadow: 0 0 0 2px #ecb255;
+}
+
+/* ==========================================================================
+   DRILL WORDS, CARET, & RUBIES (Content Area Presentation)
+   ========================================================================== */
+
+.mt-words {
+  position: absolute;
+  top: calc(var(--practice-text-y, 0) * 1%);
+  left: var(--reader-margin-left, 8%);
+  right: var(--reader-margin-right, 8%);
+  width: auto;
+  margin: 0;
+  min-height: 0;
+  max-height: none;
+  padding-top: calc(1.2em + var(--ruby-space, 0px));
+  overflow: visible;
+  font-family: var(--reader-font-family, Georgia, serif);
+  font-size: var(--reader-font-size, 24px);
+  font-weight: var(--reader-font-weight, 400);
+  line-height: var(--reader-line-height, 1.55);
+  -webkit-text-stroke: var(--reader-font-stroke, 0px) currentColor;
+  color: var(--mt-word);
+  text-align: var(--reader-text-align, left);
+  z-index: 2;
+}
+
+.mt-line {
+  display: block;
+  line-height: var(--reader-line-height, 1.55);
+  white-space: nowrap;
+}
+
+.mt-line + .mt-line {
+  margin-top: calc(var(--line-gap) * 1em);
+}
+
+/* The typing line is the first or the second, so only the gap between them opens:
+   what Ruby (0.85em text, 1.2 line) needs to clear the line above by 3px, as in
+   Book, plus Ruby space. Below zero, --ruby-tight takes that room back. */
+.mt-words.has-ruby-room > .mt-line:nth-child(2) {
+  margin-top: calc(var(--line-gap) * 1em + var(--ruby-space, 0px)
+    + max(0px, (var(--glyph-height, 1.2) + 0.85 * 1.2 - var(--reader-line-height) - var(--line-gap)) * 1em + 3px
+      - var(--ruby-tight, 0px)));
+}
+
+.mt-words:not(.is-learn) .mt-line {
+  display: flex;
+  justify-content: var(--practice-line-align, space-between);
+}
+
+.mt-words:not(.is-learn) .mt-line:last-child {
+  justify-content: var(--practice-last-line-align, flex-start);
+}
+
+.mt-words:not(.is-learn) .mt-line > .mt-word {
+  flex: 0 0 auto;
+}
+
+.mt-words.is-multi,
+.mt-words.is-single {
+  width: auto;
+}
+
+.mt-words.is-single {
+  min-height: calc(var(--reader-line-height, 1.55) * 1em + 1.15em);
+  max-height: none;
+}
+
+.mt-words.is-learn {
+  text-align: var(--reader-text-align, justify);
+}
+
+.mt-words.is-learn .mt-line {
+  display: flex;
+  width: 100%;
+  overflow: visible;
+}
+
+.learn-live {
+  flex: 0 0 auto;
+  white-space: nowrap;
+}
+
+.learn-mask {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+}
+
+.mt-word.is-masked {
+  color: var(--mt-word-done);
+  opacity: 0.55;
+  margin-right: 0.28em;
+}
+
+.mt-words.is-one-word {
+  min-height: calc(var(--reader-line-height, 1.55) * 1em + 1.15em);
+  max-height: none;
+}
+
+.mt-words.hidden {
+  display: none;
+}
+
+.mt-word {
+  display: inline-block;
+  position: relative;
+  vertical-align: baseline;
+  margin-right: 0.45em;
+  white-space: nowrap;
+}
+
+.mt-word.is-done {
+  color: var(--mt-word-current);
+}
+
+/* Blur words (shared/blur-window.js, which holds Book's copy of these rules):
+   a soft shadow of the word or letter with its glyphs clear, in its own color. */
+.mt-words .is-blurred {
+  -webkit-text-fill-color: transparent;
+  text-shadow: 0 0 0.45em currentColor;
+  user-select: none;
+}
+
+.mt-words .is-unblurring {
+  animation: falco-unblur 140ms ease-out backwards;
+}
+
+@keyframes falco-unblur {
+  from {
+    -webkit-text-fill-color: transparent;
+    text-shadow: 0 0 0.45em currentColor;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .mt-words .is-unblurring { animation: none; }
+}
+
+.mt-word.is-current {
+  color: var(--mt-word-current);
+}
+
+.mt-letter {
+  color: var(--mt-word);
+  transition: color 80ms linear;
+}
+
+.mt-words.is-fade-off .mt-letter {
+  transition: none;
+}
+
+.mt-letter[data-state="done"] {
+  color: var(--mt-word-current);
+}
+
+.mt-letter[data-state="wrong"],
+.mt-letter[data-state="miss"] {
+  color: var(--mt-error, #f87171);
+}
+
+.mt-letter[data-state="pending"],
+.mt-letter[data-state="missed"] {
+  color: color-mix(in srgb, var(--mt-error, #f87171) 55%, transparent);
+}
+
+/* Inline, so the Ruby's 100% is the top of the letters, whatever the line spacing. */
+.mt-word ruby {
+  display: inline;
+  position: relative;
+  line-height: inherit;
+  vertical-align: baseline;
+}
+
+.mt-word rt {
+  position: absolute;
+  bottom: calc(100% - var(--ruby-drop, 0px));
+  left: 50%;
+  transform: translateX(-50%);
+  display: inline-flex;
+  justify-content: center;
+  color: var(--mt-word-current, #e4e4e7);
+  font-size: 0.85em;
+  line-height: 1.2;
+  user-select: none;
+  pointer-events: none;
+  text-decoration: none;
+  white-space: nowrap;
+  z-index: 10;
+}
+
+/* ==========================================================================
+   VISUAL STENO BOARD & KEYCAPS (Content Canvas Presentation)
+   ========================================================================== */
+
+.steno-board-anchor {
+  position: absolute;
+  inset: 0;
+  z-index: 4;
+  pointer-events: none;
+}
+
+.steno-board-host {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: calc(var(--practice-diagram-y, 50) * 1%);
+  transform: translateY(calc(min(0, 50 - var(--practice-diagram-y, 50)) * 2%));
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 16px;
+  pointer-events: none;
+}
+
+.practice-stroke-tip {
+  position: relative;
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  align-items: flex-start;
+  gap: 8px;
+  min-height: 0;
+  margin: 0;
+  padding: 0;
+  pointer-events: none;
+}
+
+.practice-stroke-tip.is-empty {
+  min-height: 0;
+}
+
+.steno-board-status {
+  flex: 0 0 100%;
+  margin: 4px 0 0;
+  font-size: 12px;
+  color: var(--text-muted, #a1a1aa);
+  text-align: center;
+}
+
+.steno-board-host .steno-board-status {
+  position: absolute;
+  top: 100%;
+  left: 0;
+  right: 0;
+  margin: 6px 0 0;
+}
+
+.steno-board-host > .practice-stroke-alts {
+  position: absolute;
+  top: 100%;
+  left: 0;
+  right: 0;
+  margin-top: 10px;
+}
+
+.practice-stroke-alts {
+  /* Between an untyped word and the current one: readable, a step under the hint. */
+  --steno-alt-text: color-mix(in srgb, var(--mt-word, #b7a4d4) 55%, var(--mt-word-current, #f4f1f8));
+  position: relative;
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  align-items: center;
+  gap: 6px;
+  min-height: 0;
+  margin: 6px 0 0;
+  padding: 0;
+  text-align: center;
+  pointer-events: none;
+}
+
+.practice-stroke-alts:empty {
+  display: none;
+  margin: 0;
+}
+
+.steno-board,
+.steno-alt-pill,
+.practice-hint-btn {
+  pointer-events: auto;
+}
+
+.steno-diagram-svg {
+  overflow: visible;
+  display: block;
+  max-width: 100%;
+  height: auto;
+}
+
+.steno-key {
+  fill: var(--steno-off);
+  stroke: var(--steno-line);
+  stroke-width: 1;
+}
+
+.steno-key.is-on {
+  fill: var(--steno-on);
+  stroke: var(--steno-on);
+}
+
+.steno-key-label {
+  fill: var(--steno-label);
+  font-size: 9px;
+  font-family: ui-sans-serif, system-ui, sans-serif;
+}
+
+.steno-key-group[data-key-id="numberBar"] > .steno-key-label {
+  font-size: 8px;
+}
+
+.steno-key-label.is-on {
+  fill: var(--steno-label-on);
+}
+
+/* Chapter 25's colors for a SKWH symbol stroke. */
+.steno-key.is-group-starter { fill: #ff9a9a; stroke: #ff9a9a; }
+.steno-key.is-group-spacing { fill: #f5cf6b; stroke: #f5cf6b; }
+.steno-key.is-group-capital { fill: #7cc4ff; stroke: #7cc4ff; }
+.steno-key.is-group-variant { fill: #b8ec6b; stroke: #b8ec6b; }
+.steno-key.is-group-symbol { fill: #d58cf0; stroke: #d58cf0; }
+.steno-key.is-group-repeat { fill: #a99aff; stroke: #a99aff; }
+.steno-key-label[class*="is-group-"] { fill: #18181b; }
+.steno-key-group > .steno-key[class*="is-group-"] ~ .steno-key-sub { fill: rgba(24, 24, 27, 0.7); }
+
+.steno-key.is-correct {
+  fill: var(--steno-on, #3b82f6);
+  stroke: var(--steno-on, #3b82f6);
+}
+
+.steno-key-label.is-correct {
+  fill: var(--steno-label-on);
+}
+
+.steno-key.is-expected {
+  fill: color-mix(in srgb, var(--steno-off) 45%, transparent);
+  stroke: var(--steno-missing, var(--steno-label));
+  stroke-dasharray: 2.5 2;
+  stroke-width: 1.5;
+  opacity: 0.9;
+}
+
+.steno-key-label.is-expected {
+  fill: var(--steno-missing, var(--steno-label));
+  font-weight: 600;
+}
+
+.steno-key.is-wrong {
+  fill: var(--steno-wrong, var(--practice-bad, #ef4444));
+  stroke: var(--steno-wrong, var(--practice-bad, #ef4444));
+  filter: drop-shadow(0 0 4px var(--steno-wrong-shadow, rgba(239, 68, 68, 0.5)));
+}
+
+.steno-key-label.is-wrong {
+  fill: #ffffff;
+  font-weight: 600;
+}
+
+.steno-key.is-half-wrong {
+  fill: var(--steno-wrong-half, rgba(239, 68, 68, 0.45));
+  stroke: var(--steno-wrong-half-border, rgba(239, 68, 68, 0.85));
+  filter: drop-shadow(0 0 3px var(--steno-wrong-shadow, rgba(239, 68, 68, 0.35)));
+}
+
+.steno-key-label.is-half-wrong {
+  fill: #ffffff;
+  font-weight: 600;
+}
+
+.steno-key-group.is-disabled .steno-key {
+  opacity: 0.25;
+  stroke-dasharray: 2.5 2;
+}
+
+.steno-key-group.is-disabled text {
+  opacity: 0.25;
+}
+
+.steno-board.is-partial-miss .steno-text-wrong {
+  color: var(--steno-wrong, rgba(239, 68, 68, 0.6)) !important;
+  text-shadow: none;
+}
+
+.steno-board {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+}
+
+/* Other outlines. Under a diagram: chips in the board's own key colors. */
+.steno-alt-pill {
+  display: inline-flex;
+  align-items: center;
+  min-height: 24px;
+  padding: 2px 10px;
+  border-radius: 999px;
+  border: 1px solid var(--steno-line, #3f3f46);
+  background: var(--steno-off, #18181b);
+  color: var(--steno-alt-text, var(--steno-label, #e4e4e7));
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  white-space: pre;
+  transition: border-color 0.12s ease, background-color 0.12s ease, color 0.12s ease;
+}
+
+.steno-alt-pill.is-pickable {
+  cursor: pointer;
+  min-height: 28px;
+  padding: 4px 12px;
+}
+
+.steno-alt-pill.is-pickable:hover {
+  border-color: var(--steno-on, #c4b5fd);
+  background: color-mix(in srgb, var(--steno-on, #c4b5fd) 20%, transparent);
+}
+
+.steno-alt-pill.is-pickable:focus-visible {
+  outline: 2px solid var(--steno-on, #c4b5fd);
+  outline-offset: 2px;
+}
+
+.steno-alt-pill.is-blocked {
+  opacity: 0.45;
+  border-style: dashed;
+  cursor: default;
+}
+
+.steno-alt-pill.is-note {
+  font-family: ui-sans-serif, system-ui, sans-serif;
+  font-style: italic;
+  font-weight: 500;
+  letter-spacing: 0;
+}
+
+/* Compact strokes: the vowels take a touch of the board's key color, so the
+   hands read apart without spaces. */
+.steno-alt-vowel {
+  color: color-mix(in srgb, currentColor 55%, var(--steno-vowel-tint, var(--steno-on, #c4b5fd)));
+}
+
+/* Light themes' key color is near the text color: tint toward the caret's amber. */
+[data-theme="soft-white"] .steno-alt-vowel,
+[data-theme^="sepia"] .steno-alt-vowel {
+  --steno-vowel-tint: var(--mt-caret, #b45309);
+}
+
+/* The hint's own outline among its part's others (Show all): marked, not a pick. */
+.steno-alt-pill.is-current {
+  border-color: var(--steno-on, #c4b5fd);
+  cursor: default;
+}
+
+/* Strokes of a part already typed. */
+.steno-alt-stroke.is-typed {
+  opacity: 0.4;
+}
+
+/* Show all: one row per part of the word, its name first. */
+.steno-alt-group {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  align-items: center;
+  gap: 6px;
+  width: 100%;
+}
+
+.steno-alt-part {
+  font-family: ui-sans-serif, system-ui, sans-serif;
+  font-size: 12px;
+  font-style: italic;
+  color: var(--steno-label, #a6a1af);
+  opacity: 0.75;
+  pointer-events: none;
+}
+
+/* The slash between an outline's strokes. */
+.steno-alt-sep {
+  margin: 0;
+  font-weight: 400;
+  opacity: 0.5;
+}
+
+.steno-alt-or {
+  display: none;
+}
+
+/* Under the text board the list reads as text: the same spelling, a size
+   down and muted, each outline in a hairline box, "or [KPHR EU -T] [TKPW O/-G]". */
+.practice-stroke-alts[data-presentation="text"] {
+  gap: 4px 8px;
+  margin-top: 0;
+}
+
+.practice-stroke-alts[data-presentation="text"] .steno-alt-or {
+  display: inline;
+  margin-right: -2px;
+  font-family: ui-sans-serif, system-ui, sans-serif;
+  font-size: 13px;
+  font-style: italic;
+  color: var(--steno-label, #a6a1af);
+  opacity: 0.7;
+  text-shadow: 0 1px 4px rgba(0, 0, 0, 0.85);
+}
+
+.practice-stroke-alts[data-presentation="text"] .steno-alt-pill {
+  min-height: 26px;
+  padding: 2px 8px;
+  border: 1px solid color-mix(in srgb, var(--steno-line, rgba(196, 181, 253, 0.35)) 60%, transparent);
+  border-radius: 6px;
+  background: transparent;
+  color: var(--steno-alt-text, var(--steno-label, #b7a4d4));
+  font-size: 14px;
+  letter-spacing: 0.12em;
+  text-shadow: 0 1px 4px rgba(0, 0, 0, 0.85);
+}
+
+.practice-stroke-alts[data-presentation="text"] .steno-alt-pill.is-current {
+  border-color: color-mix(in srgb, var(--steno-on, #c4b5fd) 70%, transparent);
+}
+
+.practice-stroke-alts[data-presentation="text"] .steno-alt-part {
+  text-shadow: 0 1px 4px rgba(0, 0, 0, 0.85);
+}
+
+.practice-stroke-alts[data-presentation="text"] .steno-alt-pill.is-pickable:hover {
+  border-color: var(--steno-line, rgba(196, 181, 253, 0.35));
+  background: var(--steno-off, rgba(196, 181, 253, 0.16));
+  color: var(--mt-word-current, #f4f1f8);
+}
+
+/* A phrase brief (TOB "to be", or Jeff phrasing's outline): a teal border.
+   Phrase briefs Auto (and Practice, which has no setting) dims it behind the
+   word's outlines; Prefer makes it a little bolder. Not italic (a note) and not
+   dashed (an outline that can't type the word here). The border is its only
+   mark; the hover names the words it writes. */
+.practice-stroke-alts .steno-alt-pill.is-brief {
+  border-color: color-mix(in srgb, var(--steno-phrase-tint, #5eead4) 55%, transparent);
+  opacity: 0.7;
+}
+
+.practice-stroke-alts .steno-alt-pill.is-brief:is(:hover, :focus-visible) {
+  opacity: 1;
+}
+
+.practice-stroke-alts[data-phrase-mode="prefer"] .steno-alt-pill.is-brief {
+  border-color: var(--steno-phrase-tint, #5eead4);
+  font-weight: 800;
+  opacity: 1;
+}
+
+/* Light themes: a deeper teal reads on paper. */
+[data-theme="soft-white"] .practice-stroke-alts,
+[data-theme^="sepia"] .practice-stroke-alts {
+  --steno-phrase-tint: #0f766e;
+}
+
+.steno-stroke-text {
+  margin: 0;
+  padding: 6px 14px;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  font-size: 18px;
+  font-weight: 600;
+  letter-spacing: 0.14em;
+  color: var(--mt-word-current, #faf9fb);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  text-shadow: 0 1px 4px rgba(0, 0, 0, 0.85);
+}
+
+.steno-stroke-text.is-diff {
+  gap: 10px;
+}
+
+.steno-text-expected {
+  color: var(--mt-word, #a1a1aa);
+  opacity: 0.75;
+}
+
+.steno-text-sep {
+  color: var(--mt-word, #71717a);
+  font-size: 14px;
+}
+
+.steno-text-actual {
+  color: var(--mt-word-current, #e4e4e7);
+}
+
+.steno-text-wrong {
+  color: #ef4444 !important;
+  font-weight: 700;
+  text-shadow: 0 0 8px rgba(239, 68, 68, 0.7);
+}
+
+.practice-hint-btn {
+  height: 22px;
+  padding: 0 10px;
+  border-radius: 4px;
+  border: 1px solid #504c57;
+  background: transparent;
+  color: #e2e0e5;
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  cursor: pointer;
+}
+
+.practice-hint-btn:hover {
+  background: rgba(226, 224, 229, 0.08);
+}
+
+.steno-key-sub {
+  fill: #71717a;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  font-size: 6px;
+  font-weight: 600;
+  user-select: none;
+  pointer-events: none;
+}
+
+.steno-key-group > .steno-key.is-on ~ .steno-key-sub,
+.steno-key-group > .steno-key.is-correct ~ .steno-key-sub {
+  fill: var(--steno-label-on);
+  opacity: 0.72;
+}
+
+.steno-key-group > .steno-key.is-expected ~ .steno-key-sub {
+  fill: var(--steno-missing, var(--steno-label));
+  opacity: 0.85;
+}
+
+.steno-key-group > .steno-key.is-wrong ~ .steno-key-sub,
+.steno-key-group > .steno-key.is-half-wrong ~ .steno-key-sub {
+  fill: rgba(255, 255, 255, 0.8);
+}
+
+/* Ensure QWERTY SVG fits within steno board container */
+.steno-board .qwerty-keyboard-svg {
+  max-width: 100%;
+  height: auto;
+}
+
+/* QWERTY physical keyboard: the same theme tokens as the steno diagram. */
+.qwerty-keyboard-svg { display: block; max-width: 100%; height: auto; }
+.qwerty-key-group {
+  --qwerty-fill: var(--steno-off, #e9edf1);
+  --qwerty-line: var(--steno-line, #697787);
+  --qwerty-label: var(--steno-label, #263544);
+}
+.qwerty-key-bg {
+  fill: var(--qwerty-fill); stroke: var(--qwerty-line); stroke-width: 1;
+  stroke-linejoin: round;
+}
+.qwerty-steno-label, .qwerty-phys-label, .qwerty-mod-label {
+  fill: var(--qwerty-label); font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  user-select: none; pointer-events: none;
+}
+.qwerty-steno-label { font-size: 15px; font-weight: 700; }
+.qwerty-phys-label { font-size: 7px; opacity: .4; }
+.qwerty-mod-label { font-size: 9px; }
+.qwerty-letter-label { font-size: 13px; }
+/* The steno zone: its keys are framed; keys outside it are landmarks at half
+   strength; a stepped line splits the left and right hands. */
+.qwerty-key-group.has-steno { --qwerty-line: color-mix(in srgb, var(--steno-label, #263544) 65%, transparent); }
+.qwerty-key-group.has-steno .qwerty-key-bg { stroke-width: 1.5; }
+.qwerty-key-group.is-unused { opacity: .5; }
+.qwerty-hand-divider {
+  stroke: var(--steno-label, #263544); stroke-opacity: .7; stroke-width: 1.5;
+  stroke-linecap: round; stroke-linejoin: round; pointer-events: none;
+}
+.qwerty-keyboard-svg[data-interactive="true"] .has-steno { cursor: pointer; }
+.qwerty-keyboard-svg[data-interactive="true"] .has-steno:hover .qwerty-key-bg { stroke-width: 2; }
+.qwerty-key-group.is-alt-num .qwerty-key-bg { stroke-dasharray: 4 2; }
+.qwerty-key-group.is-disabled .qwerty-key-bg { opacity: .25; stroke-dasharray: 3 2; }
+.qwerty-key-group.is-disabled text { opacity: .25; }
+.qwerty-key-group.is-pressed, .qwerty-key-group.is-correct {
+  --qwerty-fill: var(--steno-on, #496b94);
+  --qwerty-line: var(--steno-on, #496b94);
+  --qwerty-label: var(--steno-label-on, white);
+}
+.qwerty-key-group.is-expected {
+  --qwerty-fill: color-mix(in srgb, var(--steno-off, #e9edf1) 45%, transparent);
+  --qwerty-line: var(--steno-missing, var(--steno-label, #65768a));
+  --qwerty-label: var(--steno-missing, var(--steno-label, #65768a));
+}
+.qwerty-key-group.is-expected .qwerty-key-bg { stroke-dasharray: 2.5 2; stroke-width: 1.5; }
+.qwerty-key-group.is-wrong, .qwerty-key-group.is-half-wrong {
+  --qwerty-fill: var(--steno-wrong, var(--practice-bad, #be3434));
+  --qwerty-line: var(--steno-wrong, var(--practice-bad, #be3434));
+  --qwerty-label: white;
+}
+.qwerty-key-group.is-half-wrong .qwerty-key-bg { opacity: .6; }
+
+/* Idle key labels (hide-all | hide | dim | show): shared across Steno and QWERTY-steno boards.
+   A lit/expected/wrong key always shows its labels; under hide / hide-all, idle key labels
+   vanish while the key outlines stay visible (hide-all also hides the board itself when idle).
+   The key editor keeps every label. */
+body[data-steno-idle-labels="dim"] .steno-diagram-svg:not(.steno-board-editor) .steno-key-group.is-idle text { opacity: 0.3; }
+body:is([data-steno-idle-labels="hide"], [data-steno-idle-labels="hide-all"]) .steno-diagram-svg:not(.steno-board-editor) .steno-key-group.is-idle text { opacity: 0; }
+body[data-steno-idle-labels="dim"] .qwerty-key-group.has-steno.is-idle .qwerty-steno-label { opacity: 0.55; }
+body[data-steno-idle-labels="dim"] .qwerty-key-group.has-steno.is-idle .qwerty-phys-label { opacity: 0.25; }
+body:is([data-steno-idle-labels="hide"], [data-steno-idle-labels="hide-all"]) .qwerty-key-group.has-steno.is-idle text { opacity: 0; }
+
+/* ==========================================================================
+   PAPER TAPE (Content Area Steno Feed)
+   ========================================================================== */
+
+.paper-tape {
+  --tape-scale: 1;
+  position: fixed;
+  top: 88px;
+  right: 24px;
+  z-index: 80;
+  width: max-content;
+  max-width: calc(100vw - 16px);
+  max-height: calc(100vh - 16px);
+  overflow: auto;
+  display: flex;
+  flex-direction: column;
+  background: var(--tape-bg, transparent);
+  color: var(--tape-text, #e4e4e7);
+  box-shadow: none;
+  border: none;
+  border-radius: 6px;
+  --tape-word-width: calc(109px * var(--tape-scale));
+}
+
+.paper-tape.hidden {
+  display: none;
+}
+
+.paper-tape-head,
+.paper-tape-outline {
+  font-family: ui-monospace, Consolas, monospace;
+  letter-spacing: 0.12em;
+  white-space: pre;
+  font-size: calc(14px * var(--tape-scale));
+  text-shadow: 0 1px 3px rgba(0, 0, 0, 0.9);
+}
+
+.paper-tape-head {
+  padding: calc(8px * var(--tape-scale)) calc(10px * var(--tape-scale)) calc(2px * var(--tape-scale));
+  color: var(--tape-text, #f4f4f5);
+  cursor: grab;
+  user-select: none;
+  touch-action: none;
+}
+
+/* The word column is always reserved, so a long word never changes the tape's width. */
+.paper-tape.has-words .paper-tape-head::after {
+  content: "";
+  display: inline-block;
+  width: max(0px, calc(var(--tape-word-width) + 12px * var(--tape-scale) - 26px));
+}
+
+.paper-tape-header {
+  display: flex;
+  align-items: center;
+  flex: none;
+  width: max-content;
+}
+
+.paper-tape-settings-button {
+  flex: none;
+  width: 26px;
+  height: 26px;
+  border: 0;
+  border-radius: 4px;
+  background: transparent;
+  color: inherit;
+  font-size: 20px;
+  cursor: pointer;
+}
+
+.paper-tape-settings-button:hover,
+.paper-tape-settings-button:focus-visible {
+  background: var(--tape-bg, rgba(127, 127, 127, 0.2));
+  outline: 1px solid currentColor;
+}
+
+.paper-tape-lines {
+  overflow: auto;
+  padding: 0 10px 8px;
+  min-height: 0;
+  padding: 0 calc(10px * var(--tape-scale)) calc(8px * var(--tape-scale));
+  font-family: ui-monospace, Consolas, monospace;
+  font-size: 13px;
+  font-size: calc(13px * var(--tape-scale));
+  line-height: 1.45;
+}
+
+.paper-tape-line {
+  display: flex;
+  justify-content: space-between;
+  gap: calc(12px * var(--tape-scale));
+  color: var(--tape-text, #e4e4e7);
+}
+
+.paper-tape-outline { flex: none; }
+
+.tape-key {
+  color: inherit;
+}
+
+.tape-key.is-extra {
+  color: var(--tape-extra, #f87171) !important;
+  font-weight: 700;
+  text-shadow: 0 0 4px rgba(248, 113, 113, 0.4);
+}
+
+.tape-key.is-missed {
+  color: var(--tape-missed, #d4d4d8) !important;
+  opacity: 0.65;
+  font-weight: 500;
+}
+
+.paper-tape-line.is-undo {
+  color: var(--tape-undo, #fbbf24);
+}
+
+.paper-tape-line.is-undone {
+  opacity: 0.45;
+  text-decoration: line-through;
+}
+
+.paper-tape-word {
+  min-width: 0;
+  max-width: min(24ch, var(--tape-word-space, 40vw));
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--tape-word, #a1a1aa);
+  text-shadow: 0 1px 3px rgba(0, 0, 0, 0.9);
+}
+
+/* A word longer than the column wraps inside it, so the whole word stays readable
+   while the tape keeps its width and never shifts sideways. */
+.paper-tape .paper-tape-word {
+  flex: none;
+  width: var(--tape-word-width);
+  max-width: var(--tape-word-space, 40vw);
+  overflow: visible;
+  text-overflow: clip;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+.paper-tape-line.is-miss .paper-tape-word {
+  color: var(--tape-extra, #f87171);
+}
+
+.paper-tape-line.is-partial-miss .tape-key.is-extra,
+.paper-tape-line.is-partial-miss .paper-tape-word {
+  color: var(--tape-extra, rgba(248, 113, 113, 0.55)) !important;
+  text-shadow: none;
+}
+
+.paper-tape-line.is-undo .paper-tape-word {
+  color: var(--tape-undo, #fbbf24);
+}
+
+/* A stroke whose output later merged into a longer word keeps its own text, dimmed. */
+.paper-tape-line.is-joined:not(.is-skip) .paper-tape-word {
+  opacity: 0.55;
+}
+
+.tape-note {
+  padding: 0 0.4em;
+  border-radius: 4px;
+  background: color-mix(in srgb, currentColor 16%, transparent);
+  font-size: 0.9em;
+  font-weight: 500;
+}
+
+/* A suffix or prefix that joins its neighbour ({^ing}, {re^}). */
+.tape-attached {
+  font-style: italic;
+}
+
+/* What an entry does beyond its text: "cap" after ".", "no sp · cap" for KPA*.
+   Dim beside a word; plain when the stroke writes nothing else. */
+.tape-tag {
+  margin-inline-start: 0.4em;
+  font-size: 0.85em;
+  opacity: 0.6;
+}
+
+.tape-tag + .tape-tag::before {
+  content: "· ";
+}
+
+.paper-tape-word.is-command-only .tape-tag {
+  opacity: 1;
+}
+
+.paper-tape-word.is-command-only .tape-tag:first-child {
+  margin-inline-start: 0;
+}
+
+.tape-skip {
+  margin-inline-start: 0.5em;
+  color: var(--tape-extra, #f87171);
+  font-size: 0.85em;
+  font-weight: 600;
+}
+
+.tape-settings {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-top: 12px;
+  color: #d4d4d8;
+  font-size: 13px;
+}
+
+.tape-settings-heading {
+  margin: 8px 0 0;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--text-muted, #a1a1aa);
+}
+
+.tape-settings .tape-number-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.tape-number-row .compact-number,
+.tape-settings input[type="number"],
+.compact-number {
+  width: 66px;
+  height: 28px;
+  padding: 2px 8px;
+  border-radius: 6px;
+  border: 1px solid #3f3f46;
+  background: #18181b !important;
+  color: #f4f4f5 !important;
+  font-size: 13px;
+  font-family: ui-monospace, Consolas, monospace;
+  outline: none;
+  box-sizing: border-box;
+  color-scheme: dark;
+}
+
+.tape-number-row .compact-number:focus,
+.tape-settings input[type="number"]:focus,
+.compact-number:focus {
+  border-color: #3b82f6;
+  background: #27272a !important;
+}
+
+.tape-quick-settings {
+  position: fixed;
+  z-index: 1100;
+  box-sizing: border-box;
+  width: 260px;
+  max-width: calc(100vw - 16px);
+  max-height: calc(100vh - 16px);
+  overflow: auto;
+  padding: 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  border: 1px solid var(--border-color, #3f3f46);
+  border-radius: 12px;
+  background: var(--bg-secondary, #18181b);
+  color: var(--text-primary, #e4e4e7);
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.3);
+  font: 13px/1.4 system-ui, sans-serif;
+}
+
+.tape-quick-settings.hidden { display: none; }
+.tape-quick-heading, .tape-quick-lines-label, .tape-quick-actions {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.tape-quick-settings button, .tape-save-error button {
+  border: 1px solid var(--border-color, #504c57);
+  border-radius: 4px;
+  padding: 4px 8px;
+  background: transparent;
+  color: inherit;
+  cursor: pointer;
+  font: inherit;
+}
+
+.tape-quick-settings button:hover, .tape-quick-size:hover {
+  background: rgba(127, 127, 127, 0.15);
+}
+
+.tape-quick-settings :focus-visible { outline: 2px solid var(--accent-color, #60a5fa); outline-offset: 2px; }
+.tape-quick-size { padding: 8px; border: 1px solid var(--border-color, #504c57); border-radius: 4px; cursor: ns-resize; }
+.tape-quick-size span { display: block; margin-top: 4px; font-size: 11px; color: var(--text-muted, #a1a1aa); }
+.tape-line-presets { display: flex; gap: 6px; }
+.tape-line-presets button { flex: 1; }
+.tape-line-presets button[aria-pressed="true"] { border-color: var(--accent-color, #60a5fa); background: rgba(96, 165, 250, 0.15); }
+.tape-save-error { color: var(--tape-extra, #f87171); font-size: 12px; }
+.paper-tape > .tape-save-error { padding: 4px 10px; }
+
+.tape-settings.hidden {
+  display: none;
+}
+
+.tape-settings label {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+/* ==========================================================================
+   PRACTICE AREA THEME ADAPTATION (Scoped to Light / Sepia Themes)
+   ========================================================================== */
+
+[data-theme="soft-white"] .steno-stroke-text,
+[data-theme^="sepia"] .steno-stroke-text {
+  text-shadow: none;
+}
+
+[data-theme="soft-white"] .paper-tape,
+[data-theme^="sepia"] .paper-tape {
+  color: var(--tape-text, #2e282a);
+}
+
+[data-theme="soft-white"] .paper-tape-head,
+[data-theme="soft-white"] .paper-tape-outline,
+[data-theme="soft-white"] .paper-tape-word,
+[data-theme="soft-white"] .tape-key.is-extra,
+[data-theme^="sepia"] .paper-tape-head,
+[data-theme^="sepia"] .paper-tape-outline,
+[data-theme^="sepia"] .paper-tape-word,
+[data-theme^="sepia"] .tape-key.is-extra {
+  text-shadow: none !important;
+}
+
+[data-theme="soft-white"] .practice-stroke-alts :is(.steno-alt-or, .steno-alt-pill, .steno-alt-part),
+[data-theme^="sepia"] .practice-stroke-alts :is(.steno-alt-or, .steno-alt-pill, .steno-alt-part) {
+  text-shadow: none;
+}
+

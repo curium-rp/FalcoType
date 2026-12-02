@@ -1,0 +1,144 @@
+<!DOCTYPE HTML>
+<html lang="en" class="light sidebar-hidden" dir="ltr">
+    <head>
+        <!-- FalcoType's local host for the Lapwing for Beginners mdBook
+             (routers/lapwing_book.py). Same chrome as the published book;
+             js/lapwing-book/book.js renders the chapter's markdown. -->
+        <meta charset="UTF-8">
+        <title>Lapwing for Beginners</title>
+        <meta name="viewport" content="width=device-width, initial-scale=1">
+        <link rel="stylesheet" href="/js/steno/steno.css">
+        <link rel="stylesheet" href="/css/lapwing-book.css">
+        <script>
+            const default_light_theme = "light";
+            const default_dark_theme = "navy";
+            const default_theme = window.matchMedia("(prefers-color-scheme: dark)").matches ? default_dark_theme : default_light_theme;
+            let theme;
+            try { theme = localStorage.getItem("mdbook-theme"); } catch (e) { }
+            if (theme === null || theme === undefined) { theme = default_theme; }
+            const html = document.documentElement;
+            html.classList.remove("light");
+            html.classList.add(theme);
+            html.classList.add("js");
+            // Hidden until book.js has put the chapter in (css/lapwing-book.css),
+            // so the page shows its theme's background, never the empty chrome.
+            html.classList.add("book-loading");
+            // The reader's zoom and column width (book.js), before the first paint.
+            try {
+                const zoom = Number(localStorage.getItem("lapwing-book-zoom"));
+                if (zoom) html.style.setProperty("--lwb-zoom", String(zoom / 100));
+                const width = localStorage.getItem("lapwing-book-width");
+                if (width) html.style.setProperty("--lwb-column", width === "full" ? "100vw" : `${Number(width)}px`);
+            } catch (e) { }
+            // The chapters start hidden (they peek) unless pinned (book.js).
+            try {
+                const pinned = localStorage.getItem("lapwing-book-chapters") === "pinned";
+                html.classList.toggle("sidebar-visible", pinned);
+                html.classList.toggle("sidebar-hidden", !pinned);
+            } catch (e) { }
+            // The app paints this behind the frame while a page loads.
+            try { localStorage.setItem("lapwing-book-bg", getComputedStyle(html).backgroundColor); } catch (e) { }
+        </script>
+    </head>
+    <body>
+    <div id="mdbook-body-container">
+        <nav id="mdbook-sidebar" class="sidebar" aria-label="Chapters">
+            <div class="lwb-panel-head">
+                <span>Chapters</span>
+                <button id="lwb-sidebar-pin" class="lwb-pin" type="button" aria-pressed="true">
+                    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 17v5"/><path d="M9 10.76a2 2 0 0 1-1.11 1.79l-1.78.9A2 2 0 0 0 5 15.24V16a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-.76a2 2 0 0 0-1.11-1.79l-1.78-.9A2 2 0 0 1 15 10.76V7a1 1 0 0 1 1-1 2 2 0 0 0 0-4H8a2 2 0 0 0 0 4 1 1 0 0 1 1 1z"/></svg>
+                </button>
+            </div>
+            <div class="sidebar-scrollbox"><ol class="chapter"></ol></div>
+        </nav>
+
+        <div id="mdbook-page-wrapper" class="page-wrapper">
+            <div class="page">
+                <div id="mdbook-menu-bar-hover-placeholder"></div>
+                <div id="mdbook-menu-bar" class="menu-bar sticky">
+                    <div class="left-buttons">
+                        <button id="mdbook-sidebar-toggle" class="icon-button" type="button" title="Chapters ([): rest here to peek, click to open" aria-label="Chapters" aria-controls="mdbook-sidebar" aria-expanded="false" aria-keyshortcuts="[">
+                            <svg viewBox="0 0 448 512" aria-hidden="true"><path d="M0 96C0 78.3 14.3 64 32 64h384c17.7 0 32 14.3 32 32s-14.3 32-32 32H32C14.3 128 0 113.7 0 96zm0 160c0-17.7 14.3-32 32-32h384c17.7 0 32 14.3 32 32s-14.3 32-32 32H32c-17.7 0-32-14.3-32-32zm448 160c0 17.7-14.3 32-32 32H32c-17.7 0-32-14.3-32-32s14.3-32 32-32h384c17.7 0 32 14.3 32 32z"/></svg>
+                        </button>
+                        <button id="mdbook-theme-toggle" class="icon-button" type="button" title="Change theme" aria-label="Change theme" aria-haspopup="true" aria-expanded="false" aria-controls="mdbook-theme-list">
+                            <svg viewBox="0 0 576 512" aria-hidden="true"><path d="M339.3 367.1c27.3-3.9 51.9-19.4 67.2-42.9L568.2 74.1c12.6-19.5 9.4-45.3-7.6-61.2S517.7-4.4 499.1 9.6L262.4 187.2c-24 18-38.2 46.1-38.4 76.1L339.3 367.1zm-19.6 25.4l-116-104.4C143.9 290.3 96 339.6 96 400c0 3.9 .2 7.8 .6 11.6C98.4 429.1 86.4 448 68.8 448H64c-17.7 0-32 14.3-32 32s14.3 32 32 32H208c61.9 0 112-50.1 112-112c0-2.5-.1-5-.2-7.5z"/></svg>
+                        </button>
+                        <ul id="mdbook-theme-list" class="theme-popup" aria-label="Themes" role="menu">
+                            <li role="none"><button role="menuitem" class="theme" id="mdbook-theme-default_theme">Auto</button></li>
+                            <li role="none"><button role="menuitem" class="theme" id="mdbook-theme-light">Light</button></li>
+                            <li role="none"><button role="menuitem" class="theme" id="mdbook-theme-rust">Rust</button></li>
+                            <li role="none"><button role="menuitem" class="theme" id="mdbook-theme-coal">Coal</button></li>
+                            <li role="none"><button role="menuitem" class="theme" id="mdbook-theme-navy">Navy</button></li>
+                            <li role="none"><button role="menuitem" class="theme" id="mdbook-theme-ayu">Ayu</button></li>
+                        </ul>
+                        <a rel="prev" class="icon-button lwb-bar-nav" title="Previous chapter (Left)" aria-label="Previous chapter" aria-keyshortcuts="Left" aria-disabled="true">
+                            <svg viewBox="0 0 320 512" aria-hidden="true"><path d="M41.4 233.4c-12.5 12.5-12.5 32.8 0 45.3l160 160c12.5 12.5 32.8 12.5 45.3 0s12.5-32.8 0-45.3L109.3 256 246.6 118.6c12.5-12.5 12.5-32.8 0-45.3s-32.8-12.5-45.3 0l-160 160z"/></svg>
+                        </a>
+                        <a rel="next" class="icon-button lwb-bar-nav" title="Next chapter (Right)" aria-label="Next chapter" aria-keyshortcuts="Right" aria-disabled="true">
+                            <svg viewBox="0 0 320 512" aria-hidden="true"><path d="M278.6 233.4c12.5 12.5 12.5 32.8 0 45.3l-160 160c-12.5 12.5-32.8 12.5-45.3 0s-12.5-32.8 0-45.3L210.7 256 73.4 118.6c-12.5-12.5-12.5-32.8 0-45.3s32.8-12.5 45.3 0l160 160z"/></svg>
+                        </a>
+                    </div>
+
+                    <h1 class="menu-title">Lapwing for Beginners</h1>
+
+                    <div class="right-buttons">
+                        <button id="lwb-reading-toggle" class="icon-button lwb-reading-toggle" type="button" title="Zoom and width" aria-label="Zoom and width" aria-haspopup="true" aria-expanded="false" aria-controls="lwb-reading">Aa</button>
+                        <div id="lwb-reading" class="lwb-reading" role="group" aria-label="Zoom and width">
+                            <div class="lwb-reading-row">
+                                <span class="lwb-reading-name">Zoom</span>
+                                <button class="lwb-reading-step" type="button" data-reading="zoom" data-by="-1" title="Zoom out (Ctrl+-)" aria-label="Zoom out">−</button>
+                                <output id="lwb-zoom-value" class="lwb-reading-value">100%</output>
+                                <button class="lwb-reading-step" type="button" data-reading="zoom" data-by="1" title="Zoom in (Ctrl+=)" aria-label="Zoom in">+</button>
+                            </div>
+                            <div class="lwb-reading-row">
+                                <span class="lwb-reading-name">Width</span>
+                                <button class="lwb-reading-step" type="button" data-reading="width" data-by="-1" title="Narrower column" aria-label="Narrower column">−</button>
+                                <output id="lwb-width-value" class="lwb-reading-value">750 px</output>
+                                <button class="lwb-reading-step" type="button" data-reading="width" data-by="1" title="Wider column" aria-label="Wider column">+</button>
+                            </div>
+                            <div class="lwb-reading-foot">
+                                <span class="lwb-reading-keys">Ctrl +/−/0 · Ctrl+wheel</span>
+                                <button id="lwb-reading-reset" class="lwb-reading-reset" type="button">Reset</button>
+                            </div>
+                        </div>
+                        <button id="lwb-toc-toggle" class="icon-button" type="button" title="Page contents (]): rest here to peek, click to open" aria-label="Page contents" aria-controls="lwb-toc-panel" aria-expanded="false" aria-keyshortcuts="]">
+                            <svg viewBox="0 0 512 512" aria-hidden="true"><path d="M64 144a48 48 0 1 0 0-96 48 48 0 1 0 0 96zM192 64c-17.7 0-32 14.3-32 32s14.3 32 32 32H480c17.7 0 32-14.3 32-32s-14.3-32-32-32H192zm0 160c-17.7 0-32 14.3-32 32s14.3 32 32 32H480c17.7 0 32-14.3 32-32s-14.3-32-32-32H192zm0 160c-17.7 0-32 14.3-32 32s14.3 32 32 32H480c17.7 0 32-14.3 32-32s-14.3-32-32-32H192zM64 464a48 48 0 1 0 0-96 48 48 0 1 0 0 96zm48-208a48 48 0 1 0 -96 0 48 48 0 1 0 96 0z"/></svg>
+                        </button>
+                        <button id="lwb-close" class="icon-button" type="button" title="Close the book" aria-label="Close the book">
+                            <svg viewBox="0 0 384 512" aria-hidden="true"><path d="M342.6 150.6c12.5-12.5 12.5-32.8 0-45.3s-32.8-12.5-45.3 0L192 210.7 86.6 105.4c-12.5-12.5-32.8-12.5-45.3 0s-12.5 32.8 0 45.3L146.7 256 41.4 361.4c-12.5 12.5-12.5 32.8 0 45.3s32.8 12.5 45.3 0L192 301.3 297.4 406.6c12.5 12.5 32.8 12.5 45.3 0s12.5-32.8 0-45.3L237.3 256 342.6 150.6z"/></svg>
+                        </button>
+                    </div>
+                </div>
+
+                <div id="mdbook-content" class="content">
+                    <div id="content-toc-wrap">
+                        <main>
+                            <div class="content-wrap"></div>
+                            <nav class="nav-wrapper" aria-label="Page navigation">
+                                <a rel="prev" class="mobile-nav-chapters previous" title="Previous chapter" aria-label="Previous chapter" aria-keyshortcuts="Left" hidden>
+                                    <svg viewBox="0 0 320 512" aria-hidden="true"><path d="M41.4 233.4c-12.5 12.5-12.5 32.8 0 45.3l160 160c12.5 12.5 32.8 12.5 45.3 0s12.5-32.8 0-45.3L109.3 256 246.6 118.6c12.5-12.5 12.5-32.8 0-45.3s-32.8-12.5-45.3 0l-160 160z"/></svg>
+                                </a>
+                                <a rel="next" class="mobile-nav-chapters next" title="Next chapter" aria-label="Next chapter" aria-keyshortcuts="Right" hidden>
+                                    <svg viewBox="0 0 320 512" aria-hidden="true"><path d="M278.6 233.4c12.5 12.5 12.5 32.8 0 45.3l-160 160c-12.5 12.5-32.8 12.5-45.3 0s-12.5-32.8 0-45.3L210.7 256 73.4 118.6c-12.5-12.5-12.5-32.8 0-45.3s32.8-12.5 45.3 0l160 160z"/></svg>
+                                </a>
+                            </nav>
+                        </main>
+                        <div class="sidetoc">
+                            <div id="lwb-toc-panel" class="lwb-toc-panel">
+                                <div class="lwb-panel-head">
+                                    <span>On this page</span>
+                                    <button id="lwb-toc-pin" class="lwb-pin" type="button" aria-pressed="true">
+                                        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 17v5"/><path d="M9 10.76a2 2 0 0 1-1.11 1.79l-1.78.9A2 2 0 0 0 5 15.24V16a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-.76a2 2 0 0 0-1.11-1.79l-1.78-.9A2 2 0 0 1 15 10.76V7a1 1 0 0 1 1-1 2 2 0 0 0 0-4H8a2 2 0 0 0 0 4 1 1 0 0 1 1 1z"/></svg>
+                                    </button>
+                                </div>
+                                <nav class="pagetoc" aria-label="On this page"></nav>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+    <script type="module" src="/js/lapwing-book/book.js"></script>
+    </body>
+</html>

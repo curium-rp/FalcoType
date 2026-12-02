@@ -1,2 +1,8 @@
-# Auto detect text files and perform LF normalization
-* text=auto
+falcodist/** linguist-vendored=false
+
+#Exclude bundled third-party UI libraries (Tailwind, Lucide) from language stats
+falcodist/app/ui/lib/** linguist-vendored
+
+falcodist/app/curriculum/** linguist-vendored
+falcodist/app/wordlists/** linguist-vendored
+falcodist/app/ui/dicts/** linguist-vendored

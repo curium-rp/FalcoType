@@ -1,0 +1,86 @@
+name: Bug Report
+description: Report a bug in FalcoType
+title: "[Bug]: "
+labels: ["bug"]
+body:
+  - type: input
+    id: version
+    attributes:
+      label: FalcoType Version
+      description: Version shown in the app or the commit SHA if built from source.
+      placeholder: e.g. v0.1
+    validations:
+      required: true
+
+  - type: dropdown
+    id: os
+    attributes:
+      label: Operating System
+      options:
+        - Windows
+        - macOS
+        - Linux
+    validations:
+      required: false
+
+  - type: dropdown
+    id: mode
+    attributes:
+      label: Mode
+      options:
+        - Practice
+        - Book
+    validations:
+      required: true
+
+  - type: dropdown
+    id: area
+    attributes:
+      label: Area
+      description: Choose the closest module or area of FalcoType where the issue occurred.
+      options:
+        - Engine (In-App)
+        - Hints
+        - Learning
+        - History & Stats
+        - Caret
+        - Settings & UI
+        - Other
+    validations:
+      required: true
+
+  - type: input
+    id: theory
+    attributes:
+      label: Theory & Dictionaries
+      description: Optional — which theory or dictionaries were active.
+      placeholder: e.g. Lapwing, Plover, Normal Keyboard, custom JSON
+    validations:
+      required: false
+
+  - type: textarea
+    id: description
+    attributes:
+      label: What happened?
+      description: Describe what went wrong and what you expected to happen instead.
+    validations:
+      required: true
+
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to Reproduce
+      description: UI steps, strokes, or actions that trigger the issue.
+      placeholder: |
+        1. ...
+        2. ...
+    validations:
+      required: true
+
+  - type: textarea
+    id: logs
+    attributes:
+      label: Logs / Output / Screenshots
+      description: Optional — terminal output, error messages, or screenshots.
+    validations:
+      required: false

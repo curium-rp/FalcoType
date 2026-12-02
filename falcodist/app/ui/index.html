@@ -1,0 +1,1889 @@
+<!doctype html>
+<html lang="en" class="dark">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>FalcoType</title>
+    <!-- Local Dependencies -->
+    <script src="lib/tailwindcss-with-all-plugins.js"></script>
+    <script src="lib/lucide.min.js"></script>
+    <script src="lib/chart.umd.js"></script>
+
+    <script>
+      tailwind.config = {
+        darkMode: "class",
+        theme: {
+          extend: {
+            colors: {
+              border: "hsl(240 3.7% 15.9%)",
+              background: "#000000",
+              foreground: "#d1d5db",
+              card: "#09090b",
+              accent: "#3b82f6",
+            },
+          },
+        },
+      };
+    </script>
+    <script>
+      window.__lrPendingNativeDrops = window.__lrPendingNativeDrops || [];
+      window.__falcoClearDropOverlay = function() {
+        document.getElementById("dropOverlay")?.classList.add("hidden");
+      };
+      window.__falcoOnNativeBookDrop = function(filePath) {
+        window.__falcoClearDropOverlay();
+        window.__lrPendingNativeDrops.push({ type: "reader", filePath: filePath });
+      };
+    </script>
+    <link rel="stylesheet" href="css/style.css?v=4.7" />
+    <link rel="stylesheet" href="css/history.css?v=4.7" />
+    <link rel="stylesheet" href="css/reader-typography.css?v=4.7" />
+  </head>
+
+  <body class="h-screen w-screen selection:bg-blue-500/30 overflow-hidden practice-mode app-booting">
+    <div class="app-root">
+    <header id="appTopBar">
+      <div id="titlebarDrag" aria-hidden="true"></div>
+      <div id="topbarProgressTrack" aria-hidden="true">
+        <div id="topbarProgressFill"></div>
+      </div>
+      <div class="topbar-section topbar-left pywebview-no-drag">
+        <button type="button" id="topbarSidebarToggle" tabindex="-1" class="topbar-icon-btn" aria-label="Hide sidebar" aria-controls="appSidebar" aria-expanded="false">
+          <i data-lucide="panel-left" class="w-3.5 h-3.5"></i>
+        </button>
+        <div class="menubar" id="appMenubar">
+          <div class="menubar-item" data-menu="lesson">
+            <button type="button" class="menubar-title" id="lessonMenuTrigger">Lesson</button>
+            <div class="menubar-dropdown" id="lessonMenuContent">
+              <button type="button" class="menubar-item-btn" id="topbarAddLessonBtn">
+                <span>Add lesson…</span>
+              </button>
+              <button type="button" class="menubar-item-btn" id="menuCurriculumManager">
+                <span>Curriculum manager…</span>
+                <span class="ml-auto text-[10px] text-zinc-500 font-mono tracking-wider">Ctrl+Shift+L</span>
+              </button>
+              <button type="button" class="menubar-item-btn" id="topbarHistoryBtn">
+                <span>History…</span>
+                <span class="ml-auto text-[10px] text-zinc-500 font-mono tracking-wider">Ctrl+Shift+H</span>
+              </button>
+              <button type="button" class="menubar-item-btn" id="topbarHistorySettingsBtn" aria-haspopup="dialog" aria-controls="historySettingsMenu">
+                <span>History settings…</span>
+              </button>
+            </div>
+          </div>
+          <button type="button" class="menubar-title" id="settingsMenuTrigger" title="Text display">Settings</button>
+          <div class="menubar-item" data-menu="crop">
+            <button type="button" class="menubar-title" id="cropMenuTrigger" title="Text area: margins, position and crop" aria-haspopup="dialog" aria-expanded="false" aria-controls="cropMenuContent">Display</button>
+            <div class="menubar-dropdown typo-float-menu" id="cropMenuContent" role="dialog" aria-label="Display">
+              <div class="typo-float-header flex items-center justify-between">
+                <span class="typo-label mb-0">Display</span>
+                <span id="cropProfileBadge" class="text-[10px] font-semibold text-blue-400">Practice</span>
+              </div>
+              <div class="typo-float-body custom-scrollbar">
+                <div id="practiceDisplayControls" class="space-y-2.5">
+                  <div class="typo-row typo-margins-row">
+                    <div class="typo-label">
+                      <span class="flex items-center gap-1.5">
+                        <span data-i18n="sidebar.margins" id="marginsLabel">L/R Margins</span>
+                        <button
+                          type="button"
+                          id="marginsStateBadge"
+                          class="text-[9px] font-semibold px-1.5 py-0.5 rounded bg-zinc-800 text-zinc-400 hover:text-zinc-200 transition-colors uppercase tracking-wider cursor-pointer"
+                          title="Toggle between Open and Collapsed margins"
+                        >Open</button>
+                      </span>
+                      <button
+                        type="button"
+                        id="marginsLinkBtn"
+                        class="typo-pp-btn active"
+                        title="Keep left and right margins equal"
+                        data-i18n-title="sidebar.margins_link"
+                      >L=R</button>
+                    </div>
+                    <div class="typo-margin-pair">
+                      <div class="typo-margin-side">
+                        <span class="typo-margin-letter" id="marginLeftLetter">L</span>
+                        <input
+                          type="range"
+                          id="marginLeftSlider"
+                          min="0"
+                          max="35"
+                          step="1"
+                          value="8"
+                          class="w-full h-1.5 bg-zinc-800 rounded-lg appearance-none cursor-pointer accent-blue-600"
+                        />
+                        <span class="text-blue-400 font-mono typo-margin-val" id="marginLeftVal">8%</span>
+                      </div>
+                      <div class="typo-margin-side">
+                        <span class="typo-margin-letter" id="marginRightLetter">R</span>
+                        <input
+                          type="range"
+                          id="marginRightSlider"
+                          min="0"
+                          max="35"
+                          step="1"
+                          value="8"
+                          class="w-full h-1.5 bg-zinc-800 rounded-lg appearance-none cursor-pointer accent-blue-600"
+                        />
+                        <span class="text-blue-400 font-mono typo-margin-val" id="marginRightVal">8%</span>
+                      </div>
+                    </div>
+                  </div>
+
+                  <div class="typo-row" id="practiceTextYRow">
+                    <label class="typo-label">
+                      <span id="practiceTextYLabel">Text position</span>
+                      <span class="text-blue-400 font-mono" id="practiceTextYVal">0%</span>
+                    </label>
+                    <input
+                      type="range"
+                      id="practiceTextYSlider"
+                      min="0"
+                      max="50"
+                      step="1"
+                      value="0"
+                      class="w-full h-1.5 bg-zinc-800 rounded-lg appearance-none cursor-pointer accent-blue-600"
+                    />
+                  </div>
+
+                  <div class="typo-row">
+                    <span class="typo-label" id="practiceRenderWordsLabel">Line display</span>
+                    <div id="upcomingWordsLayout" class="segmented-setting" role="group" aria-labelledby="practiceRenderWordsLabel">
+                      <button type="button" data-setting="practice.display.line_display" data-setting-value="single" aria-pressed="false">Single</button>
+                      <button type="button" data-setting="practice.display.line_display" data-setting-value="three" aria-pressed="true">Three</button>
+                      <button type="button" data-setting="practice.display.line_display" data-setting-value="hidden" aria-pressed="false">Hidden</button>
+                    </div>
+                  </div>
+                </div>
+                <div id="bookDisplayControls">
+                  <div id="bookCutControls"></div>
+                  <p class="book-crop-note">0% = no crop</p>
+                </div>
+              </div>
+            </div>
+          </div>
+          <div class="menubar-item" data-menu="keyboardLayout">
+            <button type="button" class="menubar-title" id="keyboardLayoutMenuTrigger" aria-haspopup="dialog" aria-expanded="false" aria-controls="keyboardLayoutMenuContent">Layout</button>
+            <div class="menubar-dropdown typo-float-menu" id="keyboardLayoutMenuContent" role="dialog" aria-label="Keyboard layout">
+              <div class="typo-float-header flex items-center justify-between">
+                <span class="typo-label mb-0">Keyboard layout</span>
+                <span id="keyboardLayoutProfileBadge" class="text-[10px] font-semibold text-blue-400">Practice</span>
+              </div>
+              <!-- keyboard.js fills the Steno/QWERTY switch and each mode's QWERTY section; typography.js owns the board rows. -->
+              <div id="keyboardLayoutMenuBody" class="normal-keyboard-panel">
+                <div id="keyboardLayoutVisual"></div>
+                <label class="normal-keyboard-field" for="practiceDiagramYSlider">
+                  <span id="practiceDiagramYLabel">Steno position</span>
+                  <output id="practiceDiagramYVal" for="practiceDiagramYSlider">50%</output>
+                  <input type="range" id="practiceDiagramYSlider" min="0" max="100" step="1" value="50" />
+                </label>
+                <label class="normal-keyboard-field" for="diagramSize">
+                  <span id="diagramSizeLabel">Steno size</span>
+                  <output id="diagramSizeVal" for="diagramSize">100%</output>
+                  <input type="range" id="diagramSize" min="100" max="250" step="5" value="100" />
+                </label>
+                <fieldset id="stenoSplitLayoutRow">
+                  <legend id="diagramLayoutLabel">Steno layout</legend>
+                  <button type="button" id="diagramStaticBtn" class="strip-choice is-on" aria-pressed="true">Static</button>
+                  <button type="button" id="diagramSplitBtn" class="strip-choice" aria-pressed="false">Split</button>
+                </fieldset>
+                <label class="normal-keyboard-field" id="splitDistanceRow" for="splitDistance" hidden>
+                  <span>Steno split distance</span>
+                  <output id="splitDistanceVal" for="splitDistance">30%</output>
+                  <input type="range" id="splitDistance" min="0" max="100" step="1" value="30" title="Percentage of maximum split distance" />
+                </label>
+              </div>
+            </div>
+          </div>
+          <div class="menubar-item" data-menu="steno">
+            <button type="button" class="menubar-title" id="stenoMenuTrigger" aria-haspopup="dialog" aria-expanded="false" aria-controls="stenoMenuContent">Ruby</button>
+            <div class="menubar-dropdown typo-float-menu" id="stenoMenuContent" role="dialog" aria-label="Ruby and feedback">
+              <div class="typo-float-header flex items-center justify-between">
+                <span class="typo-label mb-0">Ruby &amp; Feedback</span>
+                <span id="stenoProfileBadge" class="text-[10px] font-semibold text-blue-400">Practice</span>
+              </div>
+              <div class="typo-float-body custom-scrollbar">
+                <fieldset id="stenoFeedbackSettings" class="steno-feedback-settings" aria-label="Stroke feedback">
+                  <label class="steno-feedback-toggle"><input id="rubyInputToggle" type="checkbox" checked> Show input Ruby</label>
+                  <label class="steno-feedback-toggle"><input id="rubyHighlightToggle" type="checkbox" checked> Highlight wrong keys</label>
+                  <label class="steno-feedback-toggle" title="The first word is clear; after it, letters clear as you type them"><input id="blurWordsToggle" type="checkbox"> Blur upcoming words</label>
+                  <div class="typo-row">
+                    <label class="typo-label" for="rubyGapRange" title="Above 0: extra space above the Ruby. Below 0: tighter, as far as the letters fit"><span>Ruby space</span><output id="rubyGapVal" for="rubyGapRange" class="text-blue-400 font-mono">0px</output></label>
+                    <input id="rubyGapRange" type="range" min="-24" max="24" step="1" value="0" class="w-full h-1.5 bg-zinc-800 rounded-lg appearance-none cursor-pointer accent-blue-600">
+                  </div>
+                </fieldset>
+              </div>
+            </div>
+          </div>
+          <div class="menubar-item" data-menu="view">
+            <button type="button" class="menubar-title" id="viewMenuTrigger">View</button>
+            <div class="menubar-dropdown" id="viewMenuContent"></div>
+          </div>
+          <div class="menubar-item" data-menu="theme">
+            <button type="button" class="menubar-title" id="themeMenuTrigger">Theme</button>
+            <div class="menubar-dropdown" id="themeMenuContent"></div>
+          </div>
+        </div>
+      </div>
+
+      <div class="topbar-section topbar-center">
+        <h1 id="docTitle" class="truncate-title hidden"></h1>
+      </div>
+
+      <div class="topbar-section topbar-right pywebview-no-drag">
+        <div
+          id="pageNav"
+          class="flex items-center gap-0.5 px-1 text-xs opacity-50 pointer-events-none transition-opacity"
+          data-inactive="true"
+        >
+          <button
+            id="prevPage"
+            class="hover:text-blue-400 p-0.5 text-zinc-400 disabled:opacity-30 disabled:cursor-not-allowed transition-colors"
+            disabled
+          >
+            <i data-lucide="chevron-left" class="w-3.5 h-3.5"></i>
+          </button>
+          <div class="progress-metric" id="progressMetric">
+            <div id="progressPageCluster" class="progress-page-cluster">
+              <span id="progressMetricBtn" class="progress-metric-hit">Pg</span>
+              <input
+                type="number"
+                id="pageInput"
+                class="progress-page-input"
+                min="1"
+                value="1"
+                disabled
+              />
+              <span id="progressTotalBtn" class="progress-metric-hit">
+                / <span id="pageTotal">1</span>
+              </span>
+            </div>
+            <span class="progress-metric-sep">•</span>
+            <span id="progressPercentBtn" class="progress-metric-hit">0%</span>
+          </div>
+          <button
+            id="nextPage"
+            class="hover:text-blue-400 p-0.5 text-zinc-400 disabled:opacity-30 disabled:cursor-not-allowed transition-colors"
+            disabled
+          >
+            <i data-lucide="chevron-right" class="w-3.5 h-3.5"></i>
+          </button>
+        </div>
+        <div id="practiceModeSwitch" class="practice-mode-switch pywebview-no-drag" data-mode="practice" data-expanded="true" role="group" aria-label="Practice mode">
+          <!-- Session-only request bridge; Book is the temporary fine-tuning default. -->
+          <input type="checkbox" id="bookPracticeMode" name="bookPracticeMode" hidden />
+          <div id="practiceModeChoices" class="practice-mode-options">
+            <button type="button" data-practice-mode="practice" aria-label="Practice mode" title="Practice mode" aria-pressed="true" disabled>
+              <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="5"/><circle cx="12" cy="12" r="1"/></svg>
+              <span class="practice-mode-label">Practice</span>
+            </button>
+            <button type="button" data-practice-mode="book" aria-label="Book mode" title="Book mode" aria-pressed="false" disabled>
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v16m0-16C9 3 5 3 2 4v15c3-1 7-1 10 2 3-3 7-3 10-2V4c-3-1-7-1-10 1Z"/></svg>
+              <span class="practice-mode-label">Book</span>
+            </button>
+          </div>
+          <span id="practiceModeStatus" class="visually-hidden" role="status"></span>
+        </div>
+        <div id="osClock" class="os-clock" title="Local time" aria-live="polite">--:--</div>
+        <div class="window-controls">
+          <button type="button" id="winMinBtn" class="win-btn" title="Minimize">
+            <svg viewBox="0 0 10 1" width="10" height="10"><rect width="10" height="1" y="4.5" fill="currentColor"/></svg>
+          </button>
+          <button type="button" id="winMaxBtn" class="win-btn" title="Maximize">
+            <svg class="win-icon-max" viewBox="0 0 10 10" width="10" height="10"><path d="M1,1 h8 v8 h-8 z" fill="none" stroke="currentColor" stroke-width="1.1"/></svg>
+          </button>
+          <button type="button" id="winRestoreBtn" class="win-btn hidden" title="Restore">
+            <svg class="win-icon-restore" viewBox="0 0 10 10" width="10" height="10">
+              <path d="M3,3 h6 v6 h-6 z" fill="none" stroke="currentColor" stroke-width="1.1"/>
+              <path d="M1,3 v-2 h6 v2" fill="none" stroke="currentColor" stroke-width="1.1"/>
+            </svg>
+          </button>
+          <button type="button" id="winCloseBtn" class="win-btn win-close" title="Close">
+            <svg viewBox="0 0 10 10" width="10" height="10"><path d="M1,1 L9,9 M9,1 L1,9" stroke="currentColor" stroke-width="1.2" fill="none"/></svg>
+          </button>
+        </div>
+      </div>
+    </header>
+    <div class="main-container">
+      <!-- Sidebar -->
+      <aside id="appSidebar" class="sidebar collapsed bg-card flex flex-col" inert>
+        <div class="sidebar-chrome shrink-0">
+          <div class="sidebar-tray">
+            <!-- One-time release notice (js/shell/update-notice.js); moves beside the topbar sidebar icon while the sidebar hides. -->
+            <button type="button" id="updateNoticeBtn" class="update-notice hidden" tabindex="-1">
+              <span class="update-notice-mark">!</span><span id="updateNoticeVersion"></span>
+            </button>
+            <span class="sidebar-tray-spacer"></span>
+            <div class="sidebar-tray-wrap">
+              <!-- Engine status popup disabled: setup modal handles models anyway and popup gets clipped by content overflow.
+                   To re-enable: remove pointer-events-none/cursor-default/tabindex on btn, remove style on popup, and use style="right: 0; left: auto;" if clipping. -->
+              <button type="button" id="engineStatusBtn" class="sidebar-tray-btn pointer-events-none cursor-default" title="Engine status" tabindex="-1">
+                <span
+                  id="engineStatusDot"
+                  class="sidebar-status-dot w-2 h-2 rounded-full bg-zinc-700"
+                ></span>
+              </button>
+              <div id="engineStatusPopup" class="sidebar-mini-popup hidden" style="display: none !important;" role="dialog"></div>
+            </div>
+            <button
+              type="button"
+              id="sidebarPinBtn"
+              tabindex="-1"
+              class="sidebar-tray-btn sidebar-pin-btn"
+              aria-pressed="false"
+            >
+              <i data-lucide="pin" class="w-3.5 h-3.5"></i>
+            </button>
+            <button
+              type="button"
+              id="sidebarCollapseBtn"
+              tabindex="-1"
+              class="sidebar-tray-btn"
+              title="Collapse Sidebar"
+            >
+              <i data-lucide="panel-left-close" class="w-3.5 h-3.5"></i>
+            </button>
+          </div>
+
+          <div id="setupArea" style="display: none">
+            <button
+              id="setupBtn"
+              class="w-full flex items-center justify-center gap-1.5 px-3 py-1.5 mt-1.5 bg-blue-600 hover:bg-blue-700 text-white rounded-lg transition-all shadow-md shadow-blue-900/20"
+            >
+              <i data-lucide="download-cloud" class="w-3.5 h-3.5"></i>
+              <span class="text-xs font-bold" data-i18n="sidebar.setup_engine"
+                >Setup Voice Engine</span
+              >
+            </button>
+            <div id="kokoroDownloadPopup" class="engine-setup-popup hidden" role="dialog">
+              <div class="engine-download-title">Download Kokoro model</div>
+              <button type="button" class="sidebar-mini-item engine-dl-btn" data-download-model="gpu">
+                <span class="engine-dl-name">FP32 <span class="text-[10px] text-green-400 font-normal">(Recommended)</span></span>
+                <span class="engine-dl-meta">Download</span>
+              </button>
+              <button type="button" class="sidebar-mini-item engine-dl-btn" data-download-model="cpu">
+                <span class="engine-dl-name">INT8</span>
+                <span class="engine-dl-meta">Download</span>
+              </button>
+            </div>
+          </div>
+        </div>
+
+        <div id="practiceBar" class="practice-bar">
+          <div class="practice-bar-head">
+            <span id="practiceBarTitle" class="practice-bar-title">Practice</span>
+          </div>
+        </div>
+
+        <div class="study-mode-bar">
+          <button type="button" id="studyModeBtn" class="study-mode-btn" aria-pressed="false" aria-expanded="false" aria-controls="studyModeDrawer">
+            <span id="studyModeLabel">Practice</span>
+          </button>
+          <button type="button" id="practiceAddLessonBtn" class="lesson-add-btn study-add-lesson">Add a lesson</button>
+        </div>
+
+        <!-- Curriculum -->
+        <div class="flex border-b border-border bg-black/20 shrink-0 p-1 items-center gap-1 text-[10px] font-bold uppercase tracking-wider">
+          <button type="button" id="tabPracticeLibrary" class="curriculum-tab active flex-1 py-1.5 px-2 rounded text-center transition-colors">Library</button>
+          <button type="button" id="tabPracticeArrange" class="curriculum-tab flex-1 py-1.5 px-2 rounded text-center transition-colors">Arrange</button>
+          <button type="button" id="tabPracticeManage" class="curriculum-tab flex-1 py-1.5 px-2 rounded text-center transition-colors">Manage</button>
+          <button type="button" id="tabPracticeLapwing" class="curriculum-tab flex-1 py-1.5 px-2 rounded text-center transition-colors opacity-60 hover:opacity-100 text-zinc-400">Lapwing</button>
+          <button type="button" id="curriculumExpandBtn" class="curriculum-expand" title="Expand to full screen (Ctrl+Shift+L)">
+            <i data-lucide="maximize-2" class="w-3.5 h-3.5"></i>
+          </button>
+        </div>
+
+        <div id="libraryPanel" class="flex-1 min-h-0 overflow-hidden flex flex-col">
+          <div id="curriculumViewLibrary" class="curriculum-view flex-1 min-h-0 overflow-y-auto custom-scrollbar p-3 space-y-1.5"></div>
+          <div id="curriculumViewArrange" class="curriculum-view hidden flex-1 min-h-0 overflow-hidden p-3 flex flex-col gap-3"></div>
+          <div id="curriculumViewManage" class="curriculum-view hidden flex-1 min-h-0 overflow-y-auto custom-scrollbar p-3 flex flex-col gap-2"></div>
+          <div id="curriculumViewLapwing" class="curriculum-view hidden flex-1 min-h-0 overflow-y-auto custom-scrollbar p-3 flex flex-col gap-2"></div>
+        </div>
+
+      </aside>
+
+      <main class="content-area">
+        <div id="readerContent" class="custom-scrollbar">
+          <div id="textContent" hidden></div>
+          <section id="bookPracticeStage" class="lesson-page book-practice-stage epub-practice-stage" aria-label="Book practice" hidden>
+            <div class="lesson-main">
+              <div class="book-practice-overlays">
+                <div class="practice-scores book-practice-scores epub-practice-scores">
+                  <span id="bookPracticeLiveScores" class="book-live-scores">
+                    <span><strong id="bookPracticeWpm">0</strong> wpm</span>
+                    <span class="practice-bar-sep">&middot;</span>
+                    <span><strong id="bookPracticeAccuracy">100%</strong> acc</span>
+                    <span class="practice-bar-sep">&middot;</span>
+                  </span>
+                  <span id="bookPracticeCount">1:00</span>
+                  <span id="bookPracticeNoRaw" class="no-raw-label" title="Plover is not linked (no WebSocket), so it types its own text: no hints, paper tape or Ruby, and each word is graded once a later word is right" hidden>Simple steno</span>
+                </div>
+                <div id="bookPracticeBars" class="practice-bars">
+                  <div id="bookStenoSettingsBar" class="practice-strip" role="group" aria-label="Book display settings"></div>
+                  <div id="bookRunBar" class="practice-strip" role="group" aria-label="Book run settings"></div>
+                </div>
+                <p id="bookPracticeStatus" class="book-practice-status epub-practice-status" role="status" aria-live="polite" hidden></p>
+                <p id="bookPracticeReady" class="book-practice-status" role="status" aria-live="polite" hidden></p>
+                <p id="bookPracticeLink" class="book-practice-status" role="status" aria-live="polite" hidden></p>
+                <div id="bookPracticeSave" class="book-practice-status book-save-chip" hidden>
+                  <span class="book-save-symbol" aria-hidden="true"><i data-lucide="file-x-corner"></i></span>
+                  <span id="bookPracticeSaveStatus" class="visually-hidden" role="status" aria-live="polite"></span>
+                  <button id="bookPracticeSaveRetry" type="button" class="practice-bar-btn" title="Retry save" aria-label="Retry save" hidden><i data-lucide="rotate-ccw" aria-hidden="true"></i></button>
+                </div>
+              </div>
+              <div id="bookPracticeCanvas" class="book-practice-canvas epub-practice-canvas">
+                <div id="bookPracticeDiagram" class="practice-stroke-tip book-practice-diagram epub-practice-diagram" aria-label="Book stroke diagram"></div>
+                <aside id="bookHelper" class="book-helper" aria-label="Book typing helper" hidden></aside>
+                <div class="book-practice-target epub-practice-target">
+                  <article id="bookPracticeContent" class="book-practice-content epub-practice-content" hidden></article>
+                  <div id="bookPracticeBookViewport" class="book-chapter-viewport" hidden></div>
+                  <div id="bookPracticeCountdown" class="book-practice-countdown epub-practice-countdown" role="status" aria-live="polite" hidden></div>
+                  <div class="book-practice-actions epub-practice-actions">
+                    <button id="bookPracticeEnter" type="button" class="practice-bar-btn" title="Confirm completed text · Enter" aria-label="Confirm completed text" hidden><i data-lucide="corner-down-left" aria-hidden="true"></i><span>Enter</span></button>
+                    <button id="bookPracticeMediaNext" type="button" class="practice-bar-btn" title="Continue past this illustration or scene break" aria-label="Continue" hidden><i data-lucide="arrow-right"></i></button>
+                  </div>
+                </div>
+                <label class="visually-hidden" for="bookPracticeInput">Type the current sentence</label>
+                <textarea id="bookPracticeInput" class="practice-input mt-capture" rows="1" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" aria-label="Type the current sentence" readonly></textarea>
+                <section id="bookPracticeResult" class="book-practice-result epub-practice-result" aria-label="Book practice result" hidden>
+                  <button id="bookPracticeContinue" type="button" class="practice-bar-btn" title="Continue · Esc or next (TPHEGT)" aria-label="Continue · Escape or next"><i data-lucide="arrow-right" aria-hidden="true"></i><span>Continue</span><kbd>Esc / next</kbd></button>
+                  <button id="bookPracticeRestart" type="button" class="practice-bar-btn" title="Start over · Ctrl+R or loop (HRAOP)" aria-label="Start over · Control R or loop"><i data-lucide="rotate-ccw" aria-hidden="true"></i><span>Loop</span><kbd>Ctrl+R</kbd></button>
+                </section>
+              </div>
+            </div>
+          </section>
+          <div id="practiceStage" class="lesson-page">
+            <div class="lesson-main">
+              <div id="practiceMistakeDrillBar" class="practice-mistake-drill-bar hidden">
+                <span>Practice mistakes</span>
+                <button id="practiceMistakeDrillReturn" type="button" class="practice-bar-btn" title="Return to lesson" aria-label="Return to lesson"><i data-lucide="arrow-left"></i>Return to lesson</button>
+              </div>
+              <div id="practiceScores" class="practice-scores">
+            <span id="practiceNoRaw" class="no-raw-label" title="No socket, no raw strokes: text only" hidden>No raw</span>
+                <span><strong id="practiceWpm">0</strong> wpm</span>
+                <span class="practice-bar-sep">·</span>
+                <span><strong id="practiceAccuracy">100%</strong> acc</span>
+                <span class="practice-bar-sep">·</span>
+                <span id="practiceCount">0 / 0</span>
+                <span id="practiceLessonTitle" class="visually-hidden">Practice</span>
+              </div>
+              <div id="practiceTransport" class="practice-transport">
+                <button type="button" id="practicePrevBtn" class="practice-bar-btn">prev</button>
+                <button type="button" id="practiceResetBtn" class="practice-bar-btn" title="Restart from word 1 (Esc)">reset (esc)</button>
+                <button type="button" id="practiceHintBtn" class="practice-bar-btn" title="Show hint for current word">hint</button>
+                <button type="button" id="practiceNextBtn" class="practice-bar-btn">next</button>
+              </div>
+
+              <div id="customLessonPage" class="custom-lesson hidden" role="region" aria-labelledby="customLessonTitle">
+                <div class="custom-lesson-head">
+                  <div class="custom-lesson-heading">
+                    <h2 id="customLessonTitle">Add lesson</h2>
+                    <p id="customLessonSubtitle" class="custom-lesson-subtitle" hidden></p>
+                  </div>
+                  <button type="button" id="customLessonBack" class="custom-lesson-close" title="Close (Esc)" aria-label="Close">
+                    <kbd>Esc</kbd>
+                    <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                      <line x1="18" y1="6" x2="6" y2="18"></line>
+                      <line x1="6" y1="6" x2="18" y2="18"></line>
+                    </svg>
+                  </button>
+                </div>
+                <div class="custom-lesson-fields">
+                  <div class="custom-lesson-field custom-lesson-field-name">
+                    <label for="customLessonName">Lesson name</label>
+                    <input type="text" id="customLessonName" placeholder="e.g. Drill 1" maxlength="120" spellcheck="false" autocomplete="off" />
+                  </div>
+                  <div class="custom-lesson-field">
+                    <label id="customLessonGroupLabel" for="customLessonGroupSelect">Group</label>
+                    <div class="custom-lesson-group">
+                      <select id="customLessonGroupSelect"></select>
+                      <input type="text" id="customLessonNewGroupName" placeholder="New group name" maxlength="120" spellcheck="false" autocomplete="off" aria-labelledby="customLessonGroupLabel" hidden />
+                      <button type="button" id="customLessonPickGroup" class="custom-lesson-pick-group" title="Choose an existing group" aria-label="Choose an existing group" hidden>
+                        <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                          <line x1="18" y1="6" x2="6" y2="18"></line>
+                          <line x1="6" y1="6" x2="18" y2="18"></line>
+                        </svg>
+                      </button>
+                    </div>
+                  </div>
+                </div>
+                <label for="customLessonInput" class="custom-lesson-material-label">Material <span>one pair per line: word, Tab, STROKE</span></label>
+                <textarea
+                  id="customLessonInput"
+                  rows="12"
+                  wrap="off"
+                  spellcheck="false"
+                  autocomplete="off"
+                  autocorrect="off"
+                  autocapitalize="off"
+                  aria-describedby="customLessonStatus customLessonError"
+                  placeholder="starve&#9;STAFRB&#10;swerve&#9;SWEFRB&#10;serve&#9;SEFRB"
+                ></textarea>
+                <p id="customLessonStatus" class="custom-lesson-status" role="status" aria-live="polite"></p>
+                <p id="customLessonError" class="custom-lesson-error" role="alert" hidden></p>
+                <div class="custom-lesson-actions">
+                  <button type="button" id="customLessonApply" class="lesson-btn lesson-btn-quiet">Try without saving</button>
+                  <button type="button" id="customLessonSave" class="lesson-btn">Save</button>
+                  <button type="button" id="customLessonSaveAndStart" class="lesson-btn lesson-btn-primary">Save &amp; start</button>
+                </div>
+              </div>
+
+              <div id="practiceBars" class="practice-bars">
+                <div id="stenoSettingsBar" class="practice-strip"></div>
+                <div id="practiceModeBar" class="practice-strip"></div>
+              </div>
+              <div class="lesson-canvas" id="practiceCanvas">
+                <div id="stenoBoardAnchor" class="steno-board-anchor">
+                  <div id="stenoBoardHost" class="steno-board-host">
+                    <div id="practiceStrokeTip" class="practice-stroke-tip is-empty" aria-live="polite"></div>
+                    <div id="practiceStrokeAlts" class="practice-stroke-alts" aria-label="Other outlines"></div>
+                    <div id="practiceQwertyBoard" class="practice-qwerty-board" aria-hidden="true" hidden></div>
+                  </div>
+                </div>
+                <div id="practiceWords" class="mt-words" aria-live="polite"></div>
+                <label class="visually-hidden" for="practiceInput">Write the current word</label>
+                <textarea
+                  id="practiceInput"
+                  class="practice-input mt-capture"
+                  rows="1"
+                  autocomplete="off"
+                  autocorrect="off"
+                  autocapitalize="off"
+                  spellcheck="false"
+                  wrap="off"
+                ></textarea>
+              </div>
+            </div>
+            <section id="englishResult" class="book-practice-result" aria-label="English result" hidden>
+              <button id="englishResultContinue" type="button" class="practice-bar-btn" title="New words · Esc or next (TPHEGT)" aria-label="New words · Escape or next"><i data-lucide="arrow-right" aria-hidden="true"></i><span>Continue</span><kbd>Esc / next</kbd></button>
+              <button id="englishResultLoop" type="button" class="practice-bar-btn" title="Loop is off for English: every run takes new random words" aria-label="Loop, off for English" disabled><i data-lucide="rotate-ccw" aria-hidden="true"></i><span>Loop</span><kbd>Ctrl+R</kbd></button>
+            </section>
+          </div>
+          <!-- Drag-and-Drop Overlay -->
+          <div id="dropOverlay" class="drop-overlay hidden">
+            <div class="drop-overlay-content">
+              <i data-lucide="upload" class="w-12 h-12 text-blue-400"></i>
+              <p class="text-lg font-bold text-white mt-4">
+                Drop EPUB here
+              </p>
+              <p class="text-sm text-zinc-400">Release to upload</p>
+            </div>
+          </div>
+        </div>
+
+        <!-- Controls -->
+        <div id="controls" class="player-bar hidden">
+          <!-- Back to Reading Float (appears when browsing away) -->
+          <button
+            id="backToReadingBtn"
+            class="hidden absolute -top-12 left-1/2 -translate-x-1/2 px-4 py-2 bg-zinc-800 text-zinc-300 border border-zinc-700 rounded-full text-[10px] font-bold uppercase tracking-widest flex items-center gap-2 hover:bg-zinc-700 transition-all shadow-xl"
+          >
+            <i data-lucide="target" class="w-3.5 h-3.5"></i>
+            <span data-i18n="reader.back_to_reading">Back to Reading</span>
+          </button>
+
+          <div class="flex flex-col flex-1 min-w-0 w-full">
+            <div class="flex items-center gap-2 mt-1.5">
+              <button
+                id="skipBack"
+                class="text-zinc-500 hover:text-white p-1"
+                title="Skip Back"
+              >
+                <i data-lucide="skip-back" class="w-5 h-5"></i>
+              </button>
+              <button
+                id="playBtn"
+                class="w-9 h-9 bg-blue-600 hover:bg-blue-700 text-white rounded-full flex items-center justify-center transition-all hover:scale-105 active:scale-95 shadow-lg shadow-blue-900/40 shrink-0"
+              >
+                <i
+                  data-lucide="play"
+                  id="playIcon"
+                  class="w-5 h-5 fill-current"
+                ></i>
+              </button>
+              <button
+                id="skipForward"
+                class="text-zinc-500 hover:text-white p-1"
+                title="Skip Forward"
+              >
+                <i data-lucide="skip-forward" class="w-5 h-5"></i>
+              </button>
+
+              <div class="flex items-center gap-2 ml-auto shrink-0">
+                <button
+                  id="toggleBrightnessBtn"
+                  class="p-1 text-zinc-500 hover:text-blue-400 shrink-0"
+                  title="Brightness"
+                  data-i18n-title="settings.sentence_brightness"
+                >
+                  <i data-lucide="sun" id="brightnessIcon" class="w-4 h-4"></i>
+                </button>
+                <div
+                  id="playerHideMode"
+                  class="flex items-center bg-zinc-900/80 border border-zinc-800 rounded-md overflow-hidden shrink-0"
+                  title="Playbar visibility"
+                >
+                  <button
+                    type="button"
+                    data-hide-mode="always"
+                    class="player-hide-mode-btn px-1.5 py-0.5 text-[8px] font-bold uppercase tracking-wide text-zinc-500 hover:text-zinc-300 transition-colors"
+                    data-i18n="settings.player_hide_always"
+                  >
+                    Show
+                  </button>
+                  <button
+                    type="button"
+                    data-hide-mode="auto"
+                    class="player-hide-mode-btn px-1.5 py-0.5 text-[8px] font-bold uppercase tracking-wide text-zinc-500 hover:text-zinc-300 transition-colors"
+                    data-i18n="settings.player_hide_auto"
+                  >
+                    Auto
+                  </button>
+                  <button
+                    type="button"
+                    data-hide-mode="manual"
+                    class="player-hide-mode-btn px-1.5 py-0.5 text-[8px] font-bold uppercase tracking-wide text-zinc-500 hover:text-zinc-300 transition-colors"
+                    data-i18n="settings.player_hide_manual"
+                  >
+                    Hide
+                  </button>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </main>
+    </div>
+    </div>
+
+
+
+    <!--size of manual hide current sentence display -->
+    <button id="playbarRestoreBtn" class="fixed bottom-3 right-6 w-6 h-6 bg-zinc-800/70 backdrop-blur-md text-zinc-300 border border-white/10 rounded-full flex items-center justify-center opacity-0 pointer-events-none transition-colors duration-300 z-50 shadow-xl hover:bg-zinc-700/90 hover:text-white" title="Show Player">
+      <i data-lucide="chevron-up" class="w-4 h-4"></i>
+    </button>
+
+    <button id="hiddenModeBackBtn" class="fixed bottom-2 left-[calc(var(--sidebar-width)+(100%-var(--sidebar-width))/2)] -translate-x-1/2 px-4 py-1.5 bg-zinc-800/80 backdrop-blur-md border border-zinc-600/50 rounded-full text-zinc-300 text-[11px] font-bold cursor-pointer opacity-0 pointer-events-none flex items-center gap-1.5 transition-all hover:bg-zinc-700/90 hover:text-white z-[99] shadow-lg shadow-black/40" title="Back to Reading">
+      <i data-lucide="target" class="w-3.5 h-3.5"></i>
+      <span class="uppercase tracking-widest">Back to Reading</span>
+    </button>
+
+    <!-- Voice Settings Button (Floating) -->
+    <button
+      id="voiceSettingsBtn"
+      class="voice-settings-button w-9 h-9 flex items-center justify-center bg-zinc-800/70 backdrop-blur-md border border-white/10 shadow-xl hover:bg-zinc-700/90 text-zinc-300 hover:text-white"
+      style="top: calc(50% - 28px); right: 16px;"
+      title="Voice & Audio Settings"
+    >
+      <i data-lucide="audio-lines" class="w-4 h-4"></i>
+    </button>
+
+    <!-- Settings for the active Practice / Book mode -->
+    <button
+      id="practiceSettingsBtn"
+      type="button"
+      class="voice-settings-button w-9 h-9 flex items-center justify-center bg-zinc-800/70 backdrop-blur-md border border-white/10 shadow-xl hover:bg-zinc-700/90 text-zinc-300 hover:text-white"
+      style="top: calc(50% + 28px); right: 16px;"
+      title="Practice settings"
+      aria-label="Practice settings"
+      aria-haspopup="dialog"
+      aria-expanded="false"
+      aria-controls="practiceSettingsDrawer"
+    >
+      <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="5"/><circle cx="12" cy="12" r="1"/></svg>
+    </button>
+    <!-- Drawer Overlay -->
+    <div id="drawerOverlay" class="drawer-overlay"></div>
+
+    <!-- Voice Settings Drawer -->
+    <div id="voiceSettingsDrawer" class="voice-settings-drawer">
+      <!-- Drawer Header -->
+      <div class="px-5 py-3.5 border-b border-zinc-800 bg-zinc-900/60 shrink-0">
+        <div class="flex items-center justify-between gap-3">
+          <div class="flex items-center gap-2.5 select-none">
+            <!-- Master toggle -->
+            <div id="drawerBlendToggleContainer" class="flex items-center gap-2 cursor-pointer group" title="Toggle voice blending on/off">
+              <button
+                type="button"
+                id="drawerBlendMasterToggleBtn"
+                class="relative w-8 h-4 rounded-full transition-colors duration-200 bg-zinc-700 cursor-pointer focus:outline-none"
+                role="switch"
+                aria-checked="false"
+              >
+                <div
+                  id="drawerBlendToggleThumb"
+                  class="absolute top-0.5 left-0.5 w-3 h-3 rounded-full bg-white shadow transition-transform duration-200 pointer-events-none"
+                ></div>
+              </button>
+              <span id="drawerBlendToggleLabel" class="text-xs font-medium text-zinc-400 group-hover:text-zinc-200 transition-colors">Blending off</span>
+            </div>
+            <button
+              id="drawerBlendInfoGradeBtn"
+              type="button"
+              class="flex items-center justify-center w-4 h-4 rounded-full bg-zinc-800 hover:bg-zinc-700 border border-zinc-700 text-zinc-400 hover:text-blue-400 text-[10px] font-bold transition-colors cursor-pointer"
+              title="Quality Grades & Training Duration Meaning"
+            >?</button>
+
+            <!-- Divider -->
+            <div class="w-px h-3.5 bg-zinc-800 mx-0.5"></div>
+
+            <!-- Mix button to go to settings of blending -->
+            <button
+              id="drawerMixBtn"
+              type="button"
+              class="flex items-center gap-1.5 px-2.5 py-1 bg-zinc-800/90 hover:bg-zinc-700 text-zinc-200 hover:text-white rounded text-xs font-semibold border border-zinc-700/60 shadow-xs transition-colors cursor-pointer"
+              title="Voice Blending Settings (Mix)"
+            >
+              <i data-lucide="sliders" class="w-3.5 h-3.5 text-blue-400 shrink-0"></i>
+              <span>Mix</span>
+            </button>
+          </div>
+          <button
+            id="closeDrawerBtn"
+            class="p-1.5 hover:bg-zinc-800 rounded-lg text-zinc-400 hover:text-white transition-colors inline-flex items-center justify-center shrink-0"
+            title="Close"
+          >
+            <i data-lucide="x" class="w-4 h-4 shrink-0"></i>
+          </button>
+        </div>
+      </div>
+
+      <!-- Drawer Content -->
+      <div class="flex-1 overflow-y-auto custom-scrollbar p-6 space-y-6">
+        <p id="voiceLockNote" class="voice-lock-note hidden" role="status"></p>
+        <!-- Voice Selection & Active Model -->
+        <div>
+          <div class="flex items-center justify-between mb-2">
+            <label
+              class="text-[10px] font-bold text-zinc-400 uppercase tracking-widest flex items-center gap-2 m-0"
+            >
+              <i data-lucide="user" class="w-3.5 h-3.5 shrink-0"></i>
+              <span data-i18n="settings.voice_selection">Voice Selection</span>
+            </label>
+            <div class="flex items-center gap-2">
+              <span class="text-[10px] text-zinc-500 font-mono">
+                <span id="drawerActiveModelName" class="text-zinc-400 font-medium">Kokoro v1.0</span>
+              </span>
+              <button
+                type="button"
+                id="openModelManagerFromDrawerBtn"
+                class="px-2 py-0.5 text-[10px] font-medium bg-zinc-800/90 hover:bg-zinc-700 text-zinc-300 hover:text-white rounded border border-zinc-700/80 transition-colors flex items-center gap-1"
+                title="Manage Voice Models"
+              >
+                <i data-lucide="cpu" class="w-3 h-3 text-blue-400"></i>
+                <span>Manage</span>
+              </button>
+            </div>
+          </div>
+          <select
+            id="voiceSelect"
+            class="w-full bg-zinc-900 text-sm font-medium border border-zinc-800 rounded-lg px-3 py-2.5 outline-none text-zinc-300 focus:border-blue-500 focus:ring-2 focus:ring-blue-500/20"
+          >
+            <option value="" disabled selected>Loading voices...</option>
+          </select>
+        </div>
+
+        <!-- Speed Control -->
+        <div>
+          <label
+            class="text-[10px] font-bold text-zinc-400 uppercase tracking-widest mb-2 flex flex-row items-center justify-between"
+          >
+            <span class="flex items-center gap-2">
+              <i data-lucide="gauge" class="w-3.5 h-3.5 shrink-0"></i>
+              <span data-i18n="settings.playback_speed">Playback Speed</span>
+            </span>
+            <div class="flex items-center gap-1.5">
+              <div class="relative flex items-center">
+                <input
+                  type="text"
+                  inputmode="decimal"
+                  id="speedInput"
+                  class="hidden w-14 h-5 bg-zinc-800 text-blue-400 font-mono text-center text-xs px-1 rounded border border-blue-500/80 outline-none"
+                  autocomplete="off"
+                />
+                <button
+                  type="button"
+                  id="speedValBtn"
+                  class="flex items-center justify-center px-1.5 h-5 bg-zinc-800/80 hover:bg-zinc-800 border border-zinc-700/60 hover:border-blue-500/60 rounded cursor-pointer transition-colors text-xs font-mono text-blue-400 focus:outline-none"
+                  title="Click to type speed (0.50 - 3.00) or scroll to adjust"
+                >
+                  <span id="speedVal">1.00</span><span class="text-zinc-400 text-[10px] ml-0.5 select-none">x</span>
+                </button>
+              </div>
+              <div id="speedStepperBox" class="flex flex-col border border-zinc-700/70 bg-zinc-800/90 rounded overflow-hidden select-none shadow-sm" title="Quick adjust speed (+/- 0.01, Shift: 0.05)">
+                <button
+                  type="button"
+                  id="speedStepUp"
+                  class="w-4 h-[10px] flex items-center justify-center text-zinc-400 hover:text-blue-300 hover:bg-zinc-700 active:bg-blue-600/40 transition-colors focus:outline-none"
+                  aria-label="Increase speed"
+                >
+                  <svg class="w-2.5 h-2.5 pointer-events-none" viewBox="0 0 16 16" fill="currentColor">
+                    <path d="M8 4.5l5 6H3l5-6z"/>
+                  </svg>
+                </button>
+                <div class="w-full h-[1px] bg-zinc-700/60"></div>
+                <button
+                  type="button"
+                  id="speedStepDown"
+                  class="w-4 h-[10px] flex items-center justify-center text-zinc-400 hover:text-blue-300 hover:bg-zinc-700 active:bg-blue-600/40 transition-colors focus:outline-none"
+                  aria-label="Decrease speed"
+                >
+                  <svg class="w-2.5 h-2.5 pointer-events-none" viewBox="0 0 16 16" fill="currentColor">
+                    <path d="M8 11.5l-5-6h10l-5 6z"/>
+                  </svg>
+                </button>
+              </div>
+            </div>
+          </label>
+          <input
+            type="range"
+            id="speedRange"
+            min="0.5"
+            max="3.0"
+            step="0.05"
+            value="1.00"
+            class="w-full h-2 bg-zinc-800 rounded-lg appearance-none cursor-pointer accent-blue-600"
+          />
+          <!--  FIX: Mathematically align labels to 0%, 20%, 60%, and 100% of the slider track -->
+          <div class="relative w-full h-4 text-[9px] text-zinc-600 mt-1 select-none pointer-events-none">
+            <span class="absolute left-0">0.5x</span>
+            <span class="absolute left-[20%] -translate-x-1/2">1.0x</span>
+            <span class="absolute left-[60%] -translate-x-1/2">2.0x</span>
+            <span class="absolute right-0">3.0x</span>
+          </div>
+        </div>
+
+        <!-- Test Voice: a sample with the voice and speed above (js/settings/voice-test.js) -->
+        <div id="voiceTest" class="voice-test" data-phase="idle">
+          <div class="flex items-center justify-between mb-2">
+            <span class="text-[10px] font-bold text-zinc-400 uppercase tracking-widest flex items-center gap-2 m-0">
+              <i data-lucide="audio-lines" class="w-3.5 h-3.5 shrink-0"></i>
+              <span>Test Voice</span>
+            </span>
+            <div class="voice-test-kind" role="group" aria-label="Test sample">
+              <button type="button" data-voice-test-kind="words" aria-pressed="true" title="Single words, as Practice speaks them">Words</button>
+              <button type="button" data-voice-test-kind="sentence" aria-pressed="false" title="A sentence, as Book reads it">Sentence</button>
+            </div>
+          </div>
+          <p id="voiceTestSample" class="voice-test-sample" aria-live="off"></p>
+          <div class="flex items-center gap-2 mt-2">
+            <button type="button" id="voiceTestPlay" class="voice-test-play" aria-label="Play the sample">
+              <i data-lucide="play" class="voice-test-icon-play w-3.5 h-3.5"></i>
+              <i data-lucide="square" class="voice-test-icon-stop w-3.5 h-3.5"></i>
+              <span class="voice-test-label-play">Play</span>
+              <span class="voice-test-label-stop">Stop</span>
+            </button>
+            <button type="button" id="voiceTestNext" class="voice-test-next" title="New sample">
+              <i data-lucide="refresh-cw" class="w-3.5 h-3.5"></i>
+              <span>New sample</span>
+            </button>
+            <span id="voiceTestResult" class="voice-test-result" role="status"></span>
+          </div>
+          <p id="voiceTestProfile" class="voice-test-profile"></p>
+        </div>
+
+        <!-- 
+          Pause Settings (Hidden for now):
+          Will reuse later for the parts of highspeed steno typer, cause Kokoro did not have
+          native pause and needed these functions to help provide tiny pauses for it.
+        -->
+        <div id="pauseSettingsContent" class="hidden pt-4 border-t border-zinc-800/80 space-y-6" style="display: none;">
+          <div class="text-[10px] font-bold text-zinc-400 uppercase tracking-widest flex items-center gap-2">
+            <i data-lucide="clock" class="w-3.5 h-3.5 shrink-0 text-blue-500"></i>
+            <span data-i18n="settings.pause_settings">Pause Settings</span>
+          </div>
+
+          <div>
+            <label
+              class="text-[10px] text-zinc-500 mb-2 flex flex-row items-center justify-between font-bold uppercase tracking-widest"
+            >
+              <span class="flex items-center gap-1.5">
+                <span data-i18n="settings.comma_pause">Comma Pause</span>
+                <button
+                  type="button"
+                  class="setting-help-btn w-3.5 h-3.5 rounded border border-zinc-700 bg-zinc-800/80 hover:bg-zinc-700 text-zinc-400 hover:text-white flex items-center justify-center text-[9px] font-mono transition-colors shrink-0 leading-none"
+                  data-help-key="settings.comma_pause_desc"
+                  title="Help"
+                >?</button>
+              </span>
+              <span class="font-mono text-blue-400"
+                ><span id="pauseCommaVal">0</span>ms</span
+              >
+            </label>
+            <input
+              type="range"
+              id="pauseComma"
+              min="0"
+              max="2000"
+              step="25"
+              value="0"
+              class="w-full h-1.5 bg-zinc-800 rounded-lg appearance-none cursor-pointer accent-blue-600"
+            />
+          </div>
+          <div>
+            <label
+              class="text-[10px] text-zinc-500 mb-2 flex flex-row items-center justify-between font-bold uppercase tracking-widest"
+            >
+              <span class="flex items-center gap-1.5">
+                <span data-i18n="settings.behavior_n">Full Stop / Sentence Pause (N)</span>
+                <button
+                  type="button"
+                  class="setting-help-btn w-3.5 h-3.5 rounded border border-zinc-700 bg-zinc-800/80 hover:bg-zinc-700 text-zinc-400 hover:text-white flex items-center justify-center text-[9px] font-mono transition-colors shrink-0 leading-none"
+                  data-help-key="settings.behavior_n_desc"
+                  title="Help"
+                >?</button>
+              </span>
+              <span class="font-mono text-blue-400"
+                ><span id="behaviorNVal">0</span>ms</span
+              >
+            </label>
+            <input
+              type="range"
+              id="behaviorN"
+              min="0"
+              max="2000"
+              step="50"
+              value="0"
+              class="w-full h-1.5 bg-zinc-800 rounded-lg appearance-none cursor-pointer accent-blue-600"
+            />
+          </div>
+          <div>
+            <label
+              class="text-[10px] text-zinc-500 mb-2 flex flex-row items-center justify-between font-bold uppercase tracking-widest"
+            >
+              <span class="flex items-center gap-1.5">
+                <span data-i18n="settings.spam_symbols_pause">Spam Symbols Pause</span>
+                <button
+                  type="button"
+                  class="setting-help-btn w-3.5 h-3.5 rounded border border-zinc-700 bg-zinc-800/80 hover:bg-zinc-700 text-zinc-400 hover:text-white flex items-center justify-center text-[9px] font-mono transition-colors shrink-0 leading-none"
+                  data-help-key="settings.spam_symbols_pause_desc"
+                  title="Help"
+                >?</button>
+              </span>
+              <span class="font-mono text-blue-400"
+                ><span id="pauseSpamVal">0</span>ms</span
+              >
+            </label>
+            <input
+              type="range"
+              id="pauseSpam"
+              min="0"
+              max="1000"
+              step="5"
+              value="0"
+              class="w-full h-1.5 bg-zinc-800 rounded-lg appearance-none cursor-pointer accent-blue-600"
+            />
+          </div>
+          <div>
+            <label
+              class="text-[10px] text-zinc-500 mb-2 flex flex-row items-center justify-between font-bold uppercase tracking-widest"
+            >
+              <span data-i18n="settings.question_pause">Question Pause</span>
+              <span class="font-mono text-blue-400"
+                ><span id="pauseQuestionVal">600</span>ms</span
+              >
+            </label>
+            <input
+              type="range"
+              id="pauseQuestion"
+              min="0"
+              max="2000"
+              step="25"
+              value="600"
+              class="w-full h-1.5 bg-zinc-800 rounded-lg appearance-none cursor-pointer accent-blue-600"
+            />
+          </div>
+          <div>
+            <label
+              class="text-[10px] text-zinc-500 mb-2 flex flex-row items-center justify-between font-bold uppercase tracking-widest"
+            >
+              <span data-i18n="settings.exclamation_pause"
+                >Exclamation Pause</span
+              >
+              <span class="font-mono text-blue-400"
+                ><span id="pauseExclamationVal">600</span>ms</span
+              >
+            </label>
+            <input
+              type="range"
+              id="pauseExclamation"
+              min="0"
+              max="2000"
+              step="25"
+              value="600"
+              class="w-full h-1.5 bg-zinc-800 rounded-lg appearance-none cursor-pointer accent-blue-600"
+            />
+          </div>
+          <div>
+            <label
+              class="text-[10px] text-zinc-500 mb-2 flex flex-row items-center justify-between font-bold uppercase tracking-widest"
+            >
+              <span data-i18n="settings.colon_pause">Colon Pause</span>
+              <span class="font-mono text-blue-400"
+                ><span id="pauseColonVal">400</span>ms</span
+              >
+            </label>
+            <input
+              type="range"
+              id="pauseColon"
+              min="0"
+              max="2000"
+              step="25"
+              value="400"
+              class="w-full h-1.5 bg-zinc-800 rounded-lg appearance-none cursor-pointer accent-blue-600"
+            />
+          </div>
+          <div>
+            <label
+              class="text-[10px] text-zinc-500 mb-2 flex flex-row items-center justify-between font-bold uppercase tracking-widest"
+            >
+              <span data-i18n="settings.semicolon_pause"
+                >Semicolon Pause</span
+              >
+              <span class="font-mono text-blue-400"
+                ><span id="pauseSemicolonVal">400</span>ms</span
+              >
+            </label>
+            <input
+              type="range"
+              id="pauseSemicolon"
+              min="0"
+              max="2000"
+              step="25"
+              value="400"
+              class="w-full h-1.5 bg-zinc-800 rounded-lg appearance-none cursor-pointer accent-blue-600"
+            />
+          </div>
+        </div>
+      </div>
+    </div>
+    
+
+    <div id="bookServerDrawer" class="voice-settings-drawer" role="dialog" aria-labelledby="bookServerTitle" aria-hidden="true" inert>
+      <div class="p-6 border-b border-zinc-800">
+        <div class="flex items-center justify-between gap-2">
+          <h2 id="bookServerTitle" class="text-lg font-bold text-white flex items-center gap-2 m-0">
+            <i data-lucide="book-open" class="w-5 h-5 text-blue-500 shrink-0"></i>
+            <span>Book settings</span>
+          </h2>
+          <button type="button" id="closeBookServerBtn" class="p-2 hover:bg-zinc-800 rounded-lg transition-colors inline-flex items-center justify-center shrink-0" title="Close Book settings" aria-label="Close Book settings">
+            <i data-lucide="x" class="w-5 h-5 text-zinc-400 shrink-0"></i>
+          </button>
+        </div>
+        <div class="practice-mode-switch mode-switch-static" data-drawer-mode-switch role="group" aria-label="Practice mode"></div>
+      </div>
+      <div class="flex-1 overflow-y-auto custom-scrollbar p-4">
+        <p id="bookServerStatus" class="book-server-status epub-server-status" role="status" aria-live="polite"></p>
+        <div class="lesson-setting lesson-setting--check">
+          <label class="book-server-startup epub-server-startup" title="Launch LocalReader whenever Book mode opens, at start or when you switch to it. Practice never launches it."><input type="checkbox" id="bookServerAutoLaunch" name="bookServerAutoLaunch" checked /> Launch Book server with Book mode</label>
+        </div>
+        <button type="button" id="bookServerLaunchBtn" class="practice-bar-btn book-server-launch epub-server-launch" title="Launch Book server">
+          <i data-lucide="play" class="w-4 h-4 shrink-0"></i>
+          <span>Launch Book server</span>
+        </button>
+        <!-- Rows shared with Practice settings come first, in the same order and with the same names. -->
+        <div class="lesson-setting lesson-setting--major">
+          <span class="setting-label-help"><span id="bookKokoroLabel">Kokoro TTS</span><button type="button" class="setting-help-btn" data-help-key="help.book_kokoro" title="Help" aria-label="About Kokoro TTS">?</button></span>
+          <div id="bookKokoro" class="segmented-setting" role="group" aria-labelledby="bookKokoroLabel">
+            <button type="button" data-setting="book.drawer.speak" data-setting-value="off" aria-pressed="false">Off</button>
+            <button type="button" data-setting="book.drawer.speak" data-setting-value="on" aria-pressed="true">On</button>
+          </div>
+        </div>
+        <!-- Delete correct words, Skip words: shared with Practice (js/settings/editing-rows.js). -->
+        <template data-editing-rows="book"></template>
+        <div class="lesson-setting">
+          <span class="setting-label-help"><span id="bookAutoEnterLabel">Auto-enter</span><button type="button" class="setting-help-btn" data-help-key="help.book_auto_enter" title="Help" aria-label="About Auto-enter">?</button></span>
+          <div id="bookAutoEnter" class="segmented-setting" role="group" aria-labelledby="bookAutoEnterLabel">
+            <button type="button" data-setting="book.drawer.auto_enter" data-setting-value="off" aria-pressed="true">Off</button>
+            <button type="button" data-setting="book.drawer.auto_enter" data-setting-value="on" aria-pressed="false">On</button>
+          </div>
+        </div>
+        <div class="lesson-setting lesson-setting--major">
+          <span class="setting-label-help"><label for="bookCompromisePunctuation">Compromise punctuation</label><button type="button" class="setting-help-btn" data-help-key="help.book_compromise_punctuation" title="Help" aria-label="About Compromise punctuation">?</button></span>
+          <select id="bookCompromisePunctuation" name="punctuation" data-setting="book.drawer.punctuation">
+            <option value="strict" selected>Strict</option>
+            <option value="auto">Auto</option>
+          </select>
+        </div>
+        <div class="lesson-setting lesson-setting--major">
+          <span class="setting-label-help"><label for="bookPracticeTimeCut">Continue from</label><button type="button" class="setting-help-btn" data-help-key="help.book_continue_from" title="Help" aria-label="About Continue from">?</button></span>
+          <select id="bookPracticeTimeCut" name="continue_from" data-setting="book.drawer.continue_from">
+            <option value="word" selected>Unfinished word</option>
+            <option value="loop">Chunk start</option>
+            <option value="skip">Next chunk</option>
+          </select>
+        </div>
+        <div class="lesson-setting">
+          <span class="setting-label-help"><label for="bookPracticeResetCut">Esc goes to</label><button type="button" class="setting-help-btn" data-help-key="help.book_esc_goes_to" title="Help" aria-label="About Esc goes to">?</button></span>
+          <select id="bookPracticeResetCut" name="esc_goes_to" data-setting="book.drawer.esc_goes_to">
+            <option value="run_start" selected>Run start</option>
+            <option value="next_chunk">Next chunk</option>
+          </select>
+        </div>
+        <div class="lesson-setting lesson-setting--major">
+          <span id="bookMediaLabel">Show images and scene breaks</span>
+          <div id="bookMedia" class="segmented-setting" role="group" aria-labelledby="bookMediaLabel">
+            <button type="button" data-setting="book.drawer.media" data-setting-value="off" aria-pressed="false">Off</button>
+            <button type="button" data-setting="book.drawer.media" data-setting-value="on" aria-pressed="true">On</button>
+          </div>
+        </div>
+        <div class="lesson-setting">
+          <label for="bookHelperPhraseMode">Phrase briefs</label>
+          <select id="bookHelperPhraseMode" name="phrase_briefs" data-setting="book.drawer.phrase_briefs">
+            <option value="auto">Auto</option>
+            <option value="prefer" selected>Prefer phrase briefs</option>
+          </select>
+        </div>
+        <fieldset class="lesson-setting text-cursor-settings" id="bookTextCursorSettings">
+          <legend class="setting-label-help">Text-Cursor<button type="button" class="setting-help-btn" data-help-key="help.text_cursor" title="Help" aria-label="About Text-Cursor">?</button></legend>
+          <div class="text-cursor-row">
+          <label for="bookTextCursorStyle">Style</label>
+          <select id="bookTextCursorStyle" name="cursor_style" data-setting="book.drawer.cursor_style">
+            <option value="off">Off</option>
+            <option value="default" selected>Default</option>
+            <option value="block">Block</option>
+            <option value="outline">Outline</option>
+            <option value="underline">Underline</option>
+          </select>
+          </div>
+          <div class="text-cursor-row">
+          <label for="bookTextCursorSmooth">Smooth movement</label>
+          <select id="bookTextCursorSmooth" name="cursor_smooth" data-setting="book.drawer.cursor_smooth">
+            <option value="off">Off</option>
+            <option value="fast">Fast</option>
+            <option value="medium" selected>Medium</option>
+            <option value="slow">Slow</option>
+          </select>
+          </div>
+        </fieldset>
+      </div>
+    </div>
+
+    <div id="practiceSettingsDrawer" class="voice-settings-drawer" role="dialog" aria-labelledby="practiceSettingsTitle" aria-hidden="true" inert>
+      <div class="p-6 border-b border-zinc-800">
+        <div class="flex items-center justify-between">
+          <div>
+            <h2 id="practiceSettingsTitle" class="text-lg font-bold text-white flex flex-row items-center gap-2 m-0">
+              <i data-lucide="target" class="w-5 h-5 text-blue-500 shrink-0"></i>
+              <span class="whitespace-nowrap">Practice settings</span>
+            </h2>
+          </div>
+          <button type="button" id="closePracticeSettingsBtn" class="p-2 hover:bg-zinc-800 rounded-lg transition-colors inline-flex items-center justify-center shrink-0" title="Close Practice settings" aria-label="Close Practice settings">
+            <i data-lucide="x" class="w-5 h-5 text-zinc-400 shrink-0"></i>
+          </button>
+        </div>
+        <div class="practice-mode-switch mode-switch-static" data-drawer-mode-switch role="group" aria-label="Practice mode"></div>
+      </div>
+      <div class="flex-1 overflow-y-auto custom-scrollbar p-4">
+        <form id="lessonSettingsForm" class="lesson-settings">
+          <p class="lesson-settings-total">Total words: <span id="lessonTotalWords">0</span></p>
+          <!-- Rows shared with Book settings come first, in the same order and with the same names. -->
+          <ul class="lesson-settings-list">
+            <li class="lesson-setting lesson-setting--major">
+              <span class="setting-label-help"><span id="practiceSpeakWordsLabel">Kokoro TTS</span><button type="button" class="setting-help-btn" data-help-key="help.practice_kokoro" title="Help" aria-label="About Kokoro TTS">?</button></span>
+              <div id="speakMaterial" class="segmented-setting" role="group" aria-labelledby="practiceSpeakWordsLabel">
+                <button type="button" data-setting="practice.drawer.speak" data-setting-value="off" aria-pressed="true">Off</button>
+                <button type="button" data-setting="practice.drawer.speak" data-setting-value="on" aria-pressed="false">On</button>
+              </div>
+              <div id="lessonVoiceSettings" class="lesson-voice-note hidden">
+                <button type="button" id="lessonOpenVoiceDrawer" class="lesson-link-btn">Open Voice &amp; Audio</button>
+              </div>
+            </li>
+            <!-- Delete correct words, Skip words: shared with Book (js/settings/editing-rows.js). -->
+            <template data-editing-rows="practice" data-tag="li"></template>
+            <li class="lesson-setting lesson-setting--major">
+              <span id="practiceCaseSensitiveLabel">Case sensitive</span>
+              <div id="caseSensitive" class="segmented-setting" role="group" aria-labelledby="practiceCaseSensitiveLabel">
+                <button type="button" data-setting="practice.drawer.case_sensitive" data-setting-value="off" aria-pressed="false">Off</button>
+                <button type="button" data-setting="practice.drawer.case_sensitive" data-setting-value="on" aria-pressed="true">On</button>
+              </div>
+            </li>
+            <li class="lesson-setting">
+              <label for="spacePlacement">Match spaces</label>
+              <select name="space_match" id="spacePlacement" data-setting="practice.drawer.space_match">
+                <option value="off">Ignore spaces</option>
+                <option value="before">Space before output</option>
+                <option value="after">Space after output</option>
+                <option value="exact">Turn off</option>
+              </select>
+            </li>
+            <li class="lesson-setting">
+              <fieldset class="text-cursor-settings" id="practiceTextCursorSettings">
+                <legend class="setting-label-help">Text-Cursor<button type="button" class="setting-help-btn" data-help-key="help.text_cursor" title="Help" aria-label="About Text-Cursor">?</button></legend>
+                <div class="text-cursor-row">
+                  <label for="practiceTextCursorStyle">Style</label>
+                  <select id="practiceTextCursorStyle" name="cursor_style" data-setting="practice.drawer.cursor_style">
+                    <option value="off">Off</option>
+                    <option value="default" selected>Default</option>
+                    <option value="block">Block</option>
+                    <option value="outline">Outline</option>
+                    <option value="underline">Underline</option>
+                  </select>
+                </div>
+                <div class="text-cursor-row">
+                  <label for="practiceTextCursorSmooth">Smooth movement</label>
+                  <select id="practiceTextCursorSmooth" name="cursor_smooth" data-setting="practice.drawer.cursor_smooth">
+                    <option value="off">Off</option>
+                    <option value="fast">Fast</option>
+                    <option value="medium" selected>Medium</option>
+                    <option value="slow">Slow</option>
+                  </select>
+                </div>
+              </fieldset>
+            </li>
+          </ul>
+        </form>
+      </div>
+    </div>
+
+
+
+
+    <!-- Toast -->
+    <div id="toast" style="display: none;" class="hidden" role="status" aria-live="polite">
+      <span id="toastIcon" class="toast-icon"></span>
+      <span id="toastMsg" class="toast-msg"></span>
+      <button type="button" id="toastCloseBtn" class="toast-close" title="Dismiss">
+        <svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="6" x2="6" y2="18"></line><line x1="6" y1="6" x2="18" y2="18"></line></svg>
+      </button>
+    </div>
+
+    <!-- Voice Model Manager Modal -->
+    <div
+      id="modelManagerModal"
+      class="fixed inset-0 bg-black/80 backdrop-blur-sm flex items-center justify-center z-[1500] hidden p-4 sm:p-6"
+    >
+      <div class="bg-zinc-950 border border-zinc-800 rounded-2xl shadow-2xl flex flex-col w-full max-w-3xl max-h-[85vh] overflow-hidden relative">
+        <!-- Modal Header -->
+        <div class="p-4 md:p-5 border-b border-zinc-800 flex items-center justify-between bg-zinc-900/80 shrink-0">
+          <div class="flex items-center gap-2.5">
+            <div class="w-8 h-8 rounded-lg bg-blue-600/20 border border-blue-500/30 flex items-center justify-center text-blue-400">
+              <i data-lucide="cpu" class="w-4 h-4"></i>
+            </div>
+            <div>
+              <h3 class="font-bold text-zinc-100 text-base leading-tight">Voice Models</h3>
+              <p class="text-xs text-zinc-400 mt-0.5">Offline TTS models and the language packages the Book Reader reads with</p>
+            </div>
+          </div>
+          <button
+            id="closeModelManagerModalBtn"
+            class="p-2 text-zinc-400 hover:text-white hover:bg-zinc-800 rounded-lg transition-colors inline-flex items-center justify-center"
+            title="Close"
+          >
+            <i data-lucide="x" class="w-5 h-5"></i>
+          </button>
+        </div>
+
+        <!-- Hardware & Status Bar -->
+        <div class="px-5 py-2.5 bg-zinc-900/40 border-b border-zinc-800/80 flex items-center justify-between text-xs text-zinc-400 shrink-0">
+          <div class="flex items-center gap-2">
+            <span class="font-medium text-zinc-500 uppercase tracking-wider text-[10px]">Execution Unit:</span>
+            <span id="modelManagerHardwareBadge" class="px-2 py-0.5 rounded text-[11px] font-mono font-semibold bg-zinc-800 text-zinc-300">CPU</span>
+          </div>
+          <div id="modelManagerStatusMsg" class="text-xs text-zinc-400"></div>
+        </div>
+
+        <!-- Model Cards List -->
+        <div id="modelManagerCardList" class="flex-1 overflow-y-auto p-4 md:p-5 space-y-3.5 custom-scrollbar">
+          <!-- Populated dynamically via ui.js -->
+        </div>
+      </div>
+    </div>
+
+<div id="tocModal" class="hidden fixed top-[32px] bottom-0 left-0 right-0 bg-black/80 backdrop-blur-sm z-[3000] flex justify-end">
+    <div class="w-full max-w-sm bg-zinc-900 h-full border-l border-zinc-800 flex flex-col shadow-2xl">
+        <div class="p-3 border-b border-zinc-800 flex justify-between items-center bg-zinc-900/50 shrink-0">
+            <div class="font-bold text-base text-zinc-100 flex flex-row items-center gap-2 m-0">
+                <i data-lucide="list" class="w-4 h-4 text-blue-500 shrink-0"></i>
+                <span class="whitespace-nowrap">Lessons</span>
+            </div>
+            <button id="closeTocBtn" class="p-1.5 text-zinc-400 hover:text-white rounded-lg hover:bg-zinc-800 transition-colors inline-flex items-center justify-center shrink-0">
+                <i data-lucide="x" class="w-4 h-4 shrink-0"></i>
+            </button>
+        </div>
+        <div id="tocList" class="p-2 overflow-y-auto flex-1 custom-scrollbar">
+            </div>
+    </div>
+</div>
+    <!-- Learning Mode floating box, opened from #studyModeBtn in the sidebar -->
+    <div id="studyModeDrawer" class="study-mode-drawer hidden" role="dialog" aria-label="Practice engine">
+      <p class="learn-engine-title">Practice engine</p>
+      <div class="typo-switch-row">
+        <span class="typo-label">Learning mode</span>
+        <button
+          type="button"
+          id="learnModeToggle"
+          class="typo-switch"
+          role="switch"
+          aria-checked="false"
+          title="Learning mode"
+        ></button>
+      </div>
+      <p id="learnQwertyNote" class="learn-note hidden">Learning repeats steno misses. English on QWERTY runs without it.</p>
+      <div id="learnWhenOn" class="hidden" data-learn-setting>
+        <div class="learn-field">
+          <span class="learn-field-label">Max repeats per word</span>
+          <div class="learn-choices" data-learn-field="max_repeats">
+            <button type="button" data-value="1">1x</button>
+            <button type="button" data-value="2">2x</button>
+            <button type="button" data-value="3">3x</button>
+          </div>
+        </div>
+        <div id="learnSpacedBlock" class="learn-when">
+          <div class="learn-field" id="learnSpacedModeRow">
+            <span class="learn-field-label">Spaced mode</span>
+            <div class="learn-choices" data-learn-field="spacing">
+              <button type="button" data-value="range">Custom range</button>
+              <button type="button" data-value="auto">Auto</button>
+            </div>
+          </div>
+          <div class="learn-field" id="learnGapRow">
+            <div class="learn-gap-heading">
+              <span class="learn-field-label">Range gap</span>
+              <label class="learn-override-label" for="learnOverrideToggle" title="Lessons only: when no gap fits, move unpracticed words up or reuse clean ones. English always spaces with new words.">
+                Override word count
+                <button type="button" id="learnOverrideToggle" class="typo-switch" role="switch"
+                  aria-checked="false" aria-label="Override word count"></button>
+              </label>
+            </div>
+            <p class="learn-gap-line" id="learnCustomGapLine">Next
+              <input type="number" id="learnGapMin" min="3" max="30" step="1" />
+              to
+              <input type="number" id="learnGapMax" min="3" max="30" step="1" />
+              words later
+            </p>
+          </div>
+          <div class="learn-field hidden" id="learnOverrideGapRow">
+            <span class="learn-field-label">Override range gap</span>
+            <p class="learn-gap-line">Next
+              <input type="number" id="learnOverrideMin" aria-label="Override minimum gap" min="3" max="30" step="1" value="3" />
+              to
+              <input type="number" id="learnOverrideMax" aria-label="Override maximum gap" min="3" max="30" step="1" value="6" />
+              words later
+            </p>
+          </div>
+          <div class="learn-field" id="learnRunawayRow">
+            <span class="setting-label-help"><label class="learn-field-label" for="learnRunawayLimit">Runaway misstroke limit</label><button type="button" class="setting-help-btn" data-help-key="help.learn_runaway_limit" title="Help" aria-label="About Runaway misstroke limit">?</button></span>
+            <p class="learn-gap-line">
+              <input type="number" id="learnRunawayLimit" min="0" step="1" value="5" />
+              mistakes after the selected count
+            </p>
+          </div>
+        </div>
+      </div>
+    </div>
+    <!-- Text display floating menu (context-menu style) -->
+    <div id="typoFloatMenu" class="typo-float-menu" role="menu" aria-hidden="true">
+      <div class="typo-float-header flex items-center justify-between">
+        <span class="typo-label mb-0" data-i18n="sidebar.text_display">Text Display</span>
+        <span id="displayProfileBadge" class="text-[10px] font-semibold text-blue-400">Normal</span>
+      </div>
+      <div class="typo-float-body custom-scrollbar space-y-2.5">
+        <div class="typo-row">
+          <label class="typo-label">
+            <span class="flex items-center gap-2">
+              <i data-lucide="type" class="w-3.5 h-3.5"></i>
+              <span data-i18n="sidebar.font_face">Font Face</span>
+            </span>
+          </label>
+          <select
+            id="fontFamilySelect"
+            class="w-full bg-zinc-900 text-[11px] font-medium border border-zinc-800 rounded-md px-2 py-1 outline-none text-zinc-300 focus:border-blue-500"
+          >
+            <option value="Georgia">Georgia</option>
+          </select>
+        </div>
+
+        <div class="typo-row">
+          <label class="typo-label">
+            <span class="flex items-center gap-2">
+              <i data-lucide="a-large-small" class="w-3.5 h-3.5"></i>
+              <span data-i18n="sidebar.text_size">Text Size</span>
+            </span>
+            <span class="text-blue-400 font-mono"
+              ><span id="textSizeVal">26</span>px</span
+            >
+          </label>
+          <input
+            type="range"
+            id="fontSizeSlider"
+            min="14"
+            max="40"
+            step="1"
+            value="26"
+            class="w-full h-1.5 bg-zinc-800 rounded-lg appearance-none cursor-pointer accent-blue-600"
+          />
+        </div>
+
+        <div class="typo-row">
+          <label class="typo-label">
+            <span data-i18n="sidebar.font_thickness">Font Thickness</span>
+            <span class="text-blue-400 font-mono" id="fontThicknessVal">0</span>
+          </label>
+          <input
+            type="range"
+            id="fontThicknessSlider"
+            min="0"
+            max="12"
+            step="1"
+            value="0"
+            class="w-full h-1.5 bg-zinc-800 rounded-lg appearance-none cursor-pointer accent-blue-600"
+          />
+        </div>
+
+        <div class="typo-row">
+          <label class="typo-label">
+            <span data-i18n="sidebar.line_spacing">Line Spacing</span>
+            <span class="text-blue-400 font-mono" id="lineHeightVal">180%</span>
+          </label>
+          <input
+            type="range"
+            id="lineHeightSlider"
+            min="100"
+            max="200"
+            step="5"
+            value="180"
+            class="w-full h-1.5 bg-zinc-800 rounded-lg appearance-none cursor-pointer accent-blue-600"
+          />
+        </div>
+
+        <div class="typo-switch-row">
+          <span class="typo-label">
+            <span data-i18n="sidebar.hyphenation">Hyphenation</span>
+          </span>
+          <button
+            type="button"
+            id="hyphenationToggle"
+            class="typo-switch"
+            role="switch"
+            aria-checked="false"
+            title="Hyphenation"
+            data-i18n-title="sidebar.hyphenation"
+          ></button>
+        </div>
+
+      </div>
+    </div>
+
+    <!-- Setting Help Popover -->
+    <div
+      id="settingHelpPopup"
+      class="hidden fixed z-[10050] max-w-sm p-3 text-xs text-zinc-300 bg-zinc-900/95 backdrop-blur-md border border-zinc-700/80 rounded-lg shadow-2xl pointer-events-auto transition-opacity"
+      style="filter: drop-shadow(0 10px 15px rgba(0,0,0,0.5));"
+    >
+      <div class="flex items-start justify-between gap-2 mb-1">
+        <span class="text-[10px] font-bold text-blue-400 uppercase tracking-wider flex items-center gap-1">
+          <i data-lucide="info" class="w-3 h-3 shrink-0"></i>
+          <span id="settingHelpPopupTitle">Info</span>
+        </span>
+        <button
+          type="button"
+          id="closeSettingHelpPopupBtn"
+          class="text-zinc-500 hover:text-zinc-300 p-0.5 -mt-0.5 -mr-0.5 rounded leading-none transition-colors"
+        >
+          <i data-lucide="x" class="w-3 h-3"></i>
+        </button>
+      </div>
+      <p id="settingHelpPopupText" class="text-[11px] leading-relaxed text-zinc-300 m-0 whitespace-pre-line"></p>
+    </div>
+
+    <div id="curriculumModal" class="fixed top-[32px] right-0 bottom-0 left-0 z-[9999] flex bg-black/80 backdrop-blur-sm hidden">
+      <div class="flex flex-col w-full h-full bg-zinc-950 overflow-hidden font-sans text-zinc-200">
+        <div class="flex items-center justify-between px-5 py-3 bg-zinc-900/90 border-b border-zinc-800 select-none">
+          <div class="flex items-center gap-3">
+            <i data-lucide="book-marked" class="w-4 h-4 text-blue-400"></i>
+            <span class="text-sm font-semibold tracking-wide text-zinc-100">Curriculum Manager</span>
+            <div class="flex items-center bg-black/40 border border-zinc-800 rounded p-0.5 ml-4 text-xs font-medium">
+              <button type="button" class="modal-tab active px-3 py-1 rounded transition-colors" data-tab="library">Library</button>
+              <button type="button" class="modal-tab px-3 py-1 rounded transition-colors" data-tab="arrange">Arrange</button>
+              <button type="button" class="modal-tab px-3 py-1 rounded transition-colors" data-tab="manage">Manage</button>
+              <button type="button" id="modalTabLapwing" class="modal-tab px-3 py-1 rounded transition-all opacity-70 hover:opacity-100 border border-dashed border-zinc-700/80 text-zinc-400 hover:text-zinc-100 ml-1.5" data-tab="lapwing">Practice Lapwing</button>
+            </div>
+          </div>
+          <button id="curriculumModalCloseBtn" class="p-1.5 rounded hover:bg-zinc-800 text-zinc-400 hover:text-white transition-colors" title="Close (Esc)">
+            <i data-lucide="x" class="w-4 h-4"></i>
+          </button>
+        </div>
+        <div class="flex-1 min-h-0 overflow-hidden relative">
+          <div id="modalViewLibrary" class="modal-view h-full overflow-y-auto custom-scrollbar p-6"></div>
+          <div id="modalViewArrange" class="modal-view hidden h-full overflow-hidden p-6"></div>
+          <div id="modalViewManage" class="modal-view hidden h-full overflow-y-auto custom-scrollbar p-6"></div>
+          <div id="modalViewLapwing" class="modal-view hidden h-full overflow-y-auto custom-scrollbar p-6"></div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Big-Screen <Layout> Settings Workspace Modal -->
+    <div id="layoutSettingsModal" class="fixed top-[32px] right-0 bottom-0 left-0 z-[9999] flex items-center justify-center bg-black/80 backdrop-blur-sm hidden" role="dialog" aria-modal="true" aria-labelledby="layoutModalTitle">
+      <div class="layout-modal-card">
+        <div class="layout-modal-head">
+          <div class="flex items-center gap-3">
+            <h2 id="layoutModalTitle" class="layout-modal-title">Steno Engine &amp; Layout</h2>
+            <div class="layout-modal-tabs">
+              <button type="button" class="layout-tab-btn is-active" id="tabBtnProtocol" data-tab="protocol">Protocol &amp; Hardware</button>
+              <button type="button" class="layout-tab-btn" id="tabBtnTheory" data-tab="theory">Chord Test</button>
+              <button type="button" class="layout-tab-btn" id="tabBtnKeymap" data-tab="keymap">Board &amp; Keys</button>
+            </div>
+          </div>
+          <button id="layoutModalClose" type="button" class="practice-bar-btn">✕</button>
+        </div>
+
+        <!-- Tab 1: Input Protocol & Hardware -->
+        <div id="layoutTabViewProtocol" class="layout-tab-panel is-active">
+          <div class="layout-modal-grid">
+            <div class="layout-col">
+              <h3 class="layout-col-heading">INPUT PROTOCOL</h3>
+
+              <!-- Radio Card 1: Plover -->
+              <label class="protocol-card is-selected" id="protoCardPlover">
+                <div class="protocol-card-head">
+                  <input type="radio" name="stenoInputProtocol" value="plover" id="protoInputPlover" checked>
+                  <div class="protocol-card-title">Plover</div>
+                  <span id="ploverConnectionBadge" class="protocol-status-badge is-disconnected cursor-pointer" title="Click to connect">Disconnected</span>
+                </div>
+                <div class="plover-controls" id="ploverControlsArea">
+                  <div class="gemini-field-row">
+                    <span>Plugin:</span>
+                    <span class="plover-plugin-toggle">
+                      <input id="ploverPluginToggle" type="checkbox" checked>
+                      plover_websocket_server
+                    </span>
+                    <button
+                      type="button"
+                      class="setting-help-btn plover-help-btn"
+                      data-help-key="settings.plover_plugin_desc"
+                      title="How to connect"
+                    >?</button>
+                  </div>
+                  <p id="ploverPluginStatus" class="plover-status-copy">Status: Disconnected</p>
+                  <p id="ploverInputKind" class="plover-input-kind" role="status" aria-live="polite" hidden></p>
+                  <div class="gemini-action-row">
+                    <button id="ploverConnectBtn" type="button" class="practice-bar-btn is-on">Connect Plover</button>
+                    <button id="ploverDisconnectBtn" type="button" class="practice-bar-btn hidden">Disconnect</button>
+                  </div>
+                </div>
+              </label>
+
+              <!-- Radio Card 2: QWERTY keyboard -->
+              <label class="protocol-card" id="protoCardKeyboard">
+                <div class="protocol-card-head">
+                  <input type="radio" name="stenoInputProtocol" value="keyboard" id="protoInputKeyboard">
+                  <div class="protocol-card-title">QWERTY Keyboard</div>
+                </div>
+              </label>
+
+              <!-- Radio Card 3: Gemini PR (Hardware USB / Serial) -->
+              <label class="protocol-card" id="protoCardGemini">
+                <div class="protocol-card-head">
+                  <input type="radio" name="stenoInputProtocol" value="gemini_pr" id="protoInputGemini">
+                  <div class="protocol-card-title">Gemini PR</div>
+                  <span id="geminiConnectionBadge" class="protocol-status-badge is-disconnected">● Disconnected</span>
+                </div>
+                <div class="gemini-controls" id="geminiControlsArea">
+                  <div class="gemini-field-row">
+                    <label for="geminiPortSelect">Serial Port:</label>
+                    <select id="geminiPortSelect" class="layout-select">
+                      <option value="">Scan ports...</option>
+                    </select>
+                    <button id="geminiRefreshPortsBtn" type="button" class="layout-small-btn" title="Rescan COM ports">↻</button>
+                  </div>
+                  <div class="gemini-field-row">
+                    <label for="geminiBaudSelect">Baud Rate:</label>
+                    <select id="geminiBaudSelect" class="layout-select">
+                      <option value="9600" selected>9600 (Standard)</option>
+                      <option value="115200">115200 (High Speed)</option>
+                      <option value="19200">19200</option>
+                      <option value="38400">38400</option>
+                      <option value="57600">57600</option>
+                    </select>
+                  </div>
+                  <div class="gemini-action-row">
+                    <button id="geminiConnectBtn" type="button" class="practice-bar-btn is-on">Connect Machine</button>
+                    <button id="geminiDisconnectBtn" type="button" class="practice-bar-btn hidden">Disconnect</button>
+                  </div>
+                </div>
+              </label>
+
+              <!-- Radio Card 4: Plover HID (native HID reader) -->
+              <label class="protocol-card" id="protoCardPloverHid">
+                <div class="protocol-card-head">
+                  <input type="radio" name="stenoInputProtocol" value="plover_hid" id="protoInputPloverHid">
+                  <div class="protocol-card-title">Plover HID</div>
+                  <span id="ploverHidConnectionBadge" class="protocol-status-badge is-disconnected">● Disconnected</span>
+                </div>
+                <div class="gemini-controls" id="ploverHidControlsArea">
+                  <p id="ploverHidStatusCopy" class="plover-status-copy" role="status" aria-live="polite">Status: Disconnected</p>
+                  <div id="ploverHidDeviceList" class="hid-device-list" aria-label="Remembered Plover HID devices"></div>
+                  <div class="gemini-action-row">
+                    <button id="ploverHidConnectBtn" type="button" class="practice-bar-btn is-on">Connect</button>
+                    <button id="ploverHidDisconnectBtn" type="button" class="practice-bar-btn hidden">Disconnect</button>
+                  </div>
+                </div>
+              </label>
+
+              <!-- Radio Card 5: Plover-life (our engine; raw strokes over its local WebSocket) -->
+              <label class="protocol-card is-preview" id="protoCardPloverLife">
+                <div class="protocol-card-head">
+                  <input type="radio" name="stenoInputProtocol" value="plover_life" id="protoInputPloverLife">
+                  <div class="protocol-card-title">Plover-life</div>
+                  <span id="ploverLifeConnectionBadge" class="protocol-status-badge is-disconnected">● Off</span>
+                </div>
+
+                <div class="gemini-controls" id="ploverLifeControlsArea">
+                  <p id="ploverLifeStatusCopy" class="plover-status-copy" role="status" aria-live="polite">Status: Off</p>
+                  <div class="gemini-field-row" id="ploverLifePairRow">
+                    <span class="plover-life-field-label">Code:</span>
+                    <input id="ploverLifeCode" class="layout-select plover-life-code" type="text" placeholder="XXXX-XXXX" maxlength="9" autocomplete="off" spellcheck="false" aria-label="Plover-life pairing code">
+                    <button id="ploverLifePairBtn" type="button" class="layout-small-btn">Pair</button>
+                  </div>
+                  <div class="gemini-field-row">
+                    <span class="plover-life-field-label">Port:</span>
+                    <input id="ploverLifePort" class="layout-select plover-life-port" type="number" min="1024" max="65535" value="8765" aria-label="Plover-life port">
+                  </div>
+                  <div class="gemini-action-row">
+                    <button id="ploverLifeConnectBtn" type="button" class="practice-bar-btn is-on">Connect</button>
+                    <button id="ploverLifeDisconnectBtn" type="button" class="practice-bar-btn hidden">Disconnect</button>
+                    <button id="ploverLifeForgetBtn" type="button" class="practice-bar-btn hidden">Forget key</button>
+                  </div>
+                </div>
+              </label>
+            </div>
+
+            <div class="layout-col">
+              <h3 class="layout-col-heading">DICTIONARIES</h3>
+              <div id="dictionarySettings" class="theory-section-box">
+                <p class="text-xs text-zinc-400">Shared by Practice and Book.</p>
+                <div class="theory-select-row">
+                  <label for="activeTheorySelect" class="theory-label">Active theory</label>
+                  <select id="activeTheorySelect" class="layout-select flex-1 min-w-0" aria-describedby="dictionaryProfileHelp">
+                    <optgroup label="Lapwing">
+                      <option value="lapwing" selected>Lapwing · Standard</option>
+                      <option value="lapwing_modify">Lapwing · Modify (your dictionaries)</option>
+                    </optgroup>
+                    <optgroup label="Plover">
+                      <option value="plover">Plover · Standard</option>
+                      <option value="plover_modify">Plover · Modify (your dictionaries)</option>
+                    </optgroup>
+                  </select>
+                </div>
+                <p id="dictionaryProfileHelp" class="text-xs text-zinc-400"></p>
+                <div id="dictionaryStandardActions" class="gemini-action-row">
+                  <button id="dictionaryDownload" type="button" class="layout-small-btn">Download from GitHub</button>
+                  <button id="dictionaryCheckUpdate" type="button" class="layout-small-btn" hidden>Check updates</button>
+                  <button id="dictionarySourceFolder" type="button" class="layout-small-btn" hidden>Open folder</button>
+                  <button id="dictionaryArrangeStd" type="button" class="layout-small-btn">Arrange order</button>
+                </div>
+                <div id="dictionaryModifyActions" class="gemini-action-row" hidden>
+                  <button id="dictionaryFolder" type="button" class="layout-small-btn">Open folder</button>
+                  <button id="dictionaryArrangeMod" type="button" class="layout-small-btn">Arrange order</button>
+                  <button id="dictionaryStarter" type="button" class="layout-small-btn" title="Copy the Standard dictionaries into this folder as a starting point. Existing files are kept.">Copy Standard files</button>
+                  <button id="dictionaryReload" type="button" class="layout-small-btn">Reload</button>
+                </div>
+                <p id="dictionaryStatus" class="text-xs text-zinc-400" role="status" aria-live="polite"></p>
+                <p id="dictionarySourceStatus" class="text-xs text-zinc-400" role="status" aria-live="polite"></p>
+              </div>
+              <div class="visual-keyboard-pref-row">
+                <label for="visualPrefStrokeSelect" class="visual-pref-label">Outline preference:</label>
+                <select id="visualPrefStrokeSelect" class="layout-select">
+                  <option value="short" selected>Shortest outline first</option>
+                  <option value="long">Longest outline first</option>
+                </select>
+              </div>
+              <div id="inAppTapeSettings" class="tape-settings">
+                <h4 class="tape-settings-heading">Paper tape</h4>
+                <label><input id="paperTapeToggle" type="checkbox" checked> Show paper tape</label>
+                <label><input id="tapeShowWordToggle" type="checkbox" checked> Show the word for each stroke</label>
+                <label class="tape-number-row" for="paperTapeSizePercent">Tape size
+                  <span><input type="number" id="paperTapeSizePercent" class="compact-number" min="75" max="200" step="5" value="100" aria-label="Paper tape size percent"> %</span>
+                </label>
+                <label class="tape-number-row" for="paperTapeVisibleLines">Visible strokes
+                  <input type="number" id="paperTapeVisibleLines" class="compact-number" min="3" max="30" step="1" value="3" aria-label="Visible paper tape strokes">
+                </label>
+                <button id="paperTapeReset" type="button" class="layout-small-btn">Reset size &amp; position</button>
+                <div id="paperTapeSaveError" class="tape-save-error hidden" role="status">
+                  Could not save tape settings. <button id="paperTapeRetry" type="button">Retry</button>
+                </div>
+                <p class="text-xs text-zinc-500">Ruby and stroke feedback are in the topbar Ruby menu.</p>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Tab 2: Test Pad -->
+        <div id="layoutTabViewTheory" class="layout-tab-panel hidden">
+          <!-- Chord Test: a plain notepad; the status line under it reads the last chord. -->
+          <div class="chord-test-pad">
+            <div class="chord-test-paper">
+              <textarea id="chordTestInput" class="chord-test-input custom-scrollbar" autocomplete="off" spellcheck="false" aria-label="Chord test notepad"></textarea>
+              <button id="chordTestReset" type="button" class="customize-reset-btn chord-test-reset" title="Clear the notepad">↺ Reset</button>
+            </div>
+            <div class="chord-test-result">
+              <span id="chordTestMode" class="protocol-status-badge is-disconnected">Text only</span>
+              <dl class="chord-test-fields" aria-live="polite">
+                <div><dt>Outline</dt><dd id="chordTestOutline">—</dd></div>
+                <div><dt>Translation</dt><dd id="chordTestTranslation" class="chord-test-translation">—</dd></div>
+                <div><dt>From</dt><dd id="chordTestSource">—</dd></div>
+                <div><dt>Keys</dt><dd id="chordTestRawKeys" class="chord-test-keys">—</dd></div>
+              </dl>
+            </div>
+          </div>
+        </div>
+
+        <!-- Tab 3: Visual Layout & Keymap -->
+        <div id="layoutTabViewKeymap" class="layout-tab-panel hidden">
+          <!-- Smart Visual Keyboard Customizer Mount Point -->
+          <div id="customizeDeckContainer" class="customize-deck-container"></div>
+        </div>
+      </div>
+    </div>
+
+    <div id="dictionaryArrangePanel" class="dict-arrange-modal" role="dialog" aria-modal="true" aria-labelledby="dictionaryArrangeTitle" hidden>
+      <div class="dict-arrange-card">
+        <div class="dict-arrange-head">
+          <div class="dict-arrange-head-left">
+            <h3 id="dictionaryArrangeTitle" class="dict-arrange-title">Arrange Dictionaries</h3>
+            <span id="dictionaryArrangeSubtitle" class="dict-arrange-subtitle">Priority (top wins)</span>
+          </div>
+          <div class="dict-arrange-head-right">
+            <span id="dictionaryArrangeCount" class="dict-arrange-count">0</span>
+            <button id="dictionaryArrangeClose" type="button" class="practice-bar-btn" title="Close" aria-label="Close arrange dictionaries">✕</button>
+          </div>
+        </div>
+        <div id="dictionaryArrangeList" class="curriculum-list custom-scrollbar dict-arrange-list"></div>
+        <div class="dict-arrange-footer">
+          <div class="dict-arrange-move">
+            <button id="dictionaryArrangeUp" type="button" class="curriculum-reorder-btn">▲ Move Up</button>
+            <button id="dictionaryArrangeDown" type="button" class="curriculum-reorder-btn">▼ Move Down</button>
+          </div>
+          <div class="dict-arrange-actions">
+            <button id="dictionaryArrangeReset" type="button" class="curriculum-reorder-btn">Reset</button>
+            <button id="dictionaryArrangeSave" type="button" class="layout-small-btn is-gold">Save</button>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div id="practiceResultModal" class="result-modal hidden" role="dialog" aria-modal="true" aria-labelledby="practiceResultLesson">
+      <div class="result-card">
+        <div class="result-head">
+          <div id="practiceResultLesson" class="result-lesson">Practice</div>
+          <div class="result-head-side">
+            <span id="practiceResultMode" class="result-mode hidden"></span>
+            <button id="practiceResultClose" type="button" class="practice-bar-btn" title="Close results" aria-label="Close results"><i data-lucide="x"></i></button>
+          </div>
+        </div>
+        <section id="practiceResultSummary" class="result-page" aria-label="Result summary">
+          <div id="practiceResultMetrics" class="result-metrics">
+            <div><strong id="practiceResultWpm">0</strong><span>WPM</span></div>
+            <div><strong id="practiceResultAcc">100%</strong><span>Accuracy</span></div>
+            <div title="Consistency of timing between physical chords"><strong id="practiceResultConsistency">—</strong><span>Consistency</span></div>
+            <div><strong id="practiceResultTime">0:00</strong><span>Lesson time</span></div>
+            <div class="result-today"><strong id="practiceResultToday">--</strong><span>Today</span></div>
+          </div>
+          <div class="result-subline">
+            <span id="practiceResultDate"></span>
+            <span id="practiceResultWords">0 words</span>
+          </div>
+          <div id="practiceResultCounts" class="result-counts"></div>
+          <p id="practiceResultNoRaw" class="result-no-raw" hidden>No raw strokes (Plover without its WebSocket): this run is text only, so stroke numbers stay empty.</p>
+          <div id="practiceResultSummaryChart" class="result-chart-slot">
+            <div id="practiceResultGraph" class="result-graph">
+              <div id="practiceResultSessionGraph" class="result-session-graph"></div>
+              <p id="practiceResultChartEmpty" class="history-chart-empty hidden">No per-second graph for this session.</p>
+            </div>
+          </div>
+          <div id="practiceResultLearning" class="result-learning hidden"></div>
+          <div class="result-section-head">
+            <h2 id="practiceResultMissHeader" class="result-section">What we missed</h2>
+            <div class="result-mistake-actions">
+              <button id="practiceResultMistakesReset" type="button" class="practice-bar-btn hidden" title="Undim every mistake so the next practice covers them all">Reset</button>
+              <button id="practiceResultMistakes" type="button" class="practice-bar-btn">Practice mistakes</button>
+            </div>
+          </div>
+          <p id="practiceResultClean" class="result-clean hidden">No recorded mistakes.</p>
+          <div id="practiceResultMissRow" class="result-miss-row">
+            <div id="practiceResultMisses" class="result-misses"></div>
+          </div>
+        </section>
+        <section id="practiceResultReplay" class="result-page hidden" aria-label="Result replay" aria-hidden="true">
+          <div id="practiceResultPlayback" class="result-playback">
+            <div id="practiceResultWordsList" class="result-words"></div>
+            <div class="result-view-toggle" role="group" aria-label="Replay view">
+              <button type="button" class="practice-bar-btn is-on" data-result-view="tape" aria-pressed="true"><i data-lucide="scroll-text"></i>Paper tape</button>
+              <button type="button" class="practice-bar-btn" data-result-view="keyboard" aria-pressed="false"><i data-lucide="keyboard"></i>Keyboard</button>
+            </div>
+            <div id="practiceResultBoard" class="result-board">
+              <div id="practiceResultTape" class="result-tape"></div>
+              <div id="practiceResultKeyboard" class="result-keyboard hidden" aria-label="Stroke keyboard"></div>
+            </div>
+            <div id="practiceResultFrame" class="result-frame" aria-live="polite"></div>
+            <input id="practiceResultScrub" class="result-scrub" type="range" min="0" max="0" value="0" step="1" aria-label="Replay position">
+            <div class="result-playback-buttons">
+              <button id="practiceResultPrevWord" type="button" class="practice-bar-btn" title="Previous word" aria-label="Previous word"><i data-lucide="skip-back"></i></button>
+              <button id="practiceResultPrev" type="button" class="practice-bar-btn" title="Previous event" aria-label="Previous event"><i data-lucide="chevron-left"></i></button>
+              <button id="practiceResultPlay" type="button" class="practice-bar-btn" title="Play" aria-label="Play or pause replay"><i data-lucide="play"></i></button>
+              <button id="practiceResultNextStroke" type="button" class="practice-bar-btn" title="Next event" aria-label="Next event"><i data-lucide="chevron-right"></i></button>
+              <button id="practiceResultNextWord" type="button" class="practice-bar-btn" title="Next word" aria-label="Next word"><i data-lucide="skip-forward"></i></button>
+              <button type="button" class="practice-bar-btn" data-result-speed="0.5">0.5x</button>
+              <button type="button" class="practice-bar-btn is-on" data-result-speed="1">1x</button>
+              <button type="button" class="practice-bar-btn" data-result-speed="2">2x</button>
+              <button type="button" class="practice-bar-btn" data-result-speed="4">4x</button>
+            </div>
+          </div>
+          <div id="practiceResultReplayChart" class="result-chart-slot"></div>
+        </section>
+        <p id="practiceResultRecordingStatus" class="result-recording-status result-summary-only"></p>
+        <div class="result-footer result-summary-only">
+          <div class="result-save"><span id="practiceResultSaveStatus" role="status"></span><button id="practiceResultRetry" class="practice-bar-btn hidden" type="button">Retry save</button></div>
+          <div class="result-actions">
+            <button id="practiceResultRepeat" type="button" class="practice-bar-btn">Repeat lesson</button>
+            <button id="practiceResultNext" type="button" class="practice-bar-btn">Next lesson</button>
+          </div>
+        </div>
+      </div>
+      <button id="practiceResultShowReplay" type="button" class="practice-bar-btn result-page-nav result-page-next hidden" title="Replay" aria-label="Open replay view" aria-controls="practiceResultReplay"><i data-lucide="arrow-right"></i></button>
+      <button id="practiceResultShowSummary" type="button" class="practice-bar-btn result-page-nav result-page-back hidden" title="Summary" aria-label="Back to summary" aria-controls="practiceResultSummary"><i data-lucide="arrow-left"></i></button>
+    </div>
+
+    </div>
+
+    <aside id="paperTape" class="paper-tape hidden" aria-label="Paper tape">
+      <div class="paper-tape-header">
+        <div id="paperTapeHead" class="paper-tape-head" title="Drag to move · Scroll to resize">#STKPWHRAO*EUFRPBLGTSDZ</div>
+        <button id="paperTapeSettingsButton" type="button" class="paper-tape-settings-button" aria-label="Paper tape settings" aria-haspopup="dialog" aria-controls="paperTapeQuickSettings" aria-expanded="false" title="Paper tape settings">⋯</button>
+      </div>
+      <div id="paperTapeLines" class="paper-tape-lines"></div>
+      <div id="paperTapeFloatingSaveError" class="tape-save-error hidden" role="status">
+        Tape settings not saved. <button id="paperTapeFloatingRetry" type="button">Retry</button>
+      </div>
+    </aside>
+    <div id="paperTapeQuickSettings" class="tape-quick-settings hidden" role="dialog" aria-label="Paper tape settings">
+      <div class="tape-quick-heading">
+        <strong>Paper tape</strong>
+        <button id="paperTapeQuickClose" type="button" aria-label="Close paper tape settings">×</button>
+      </div>
+      <div id="paperTapeQuickSize" class="tape-quick-size" role="spinbutton" tabindex="0" aria-label="Paper tape size percent" aria-valuemin="75" aria-valuemax="200" aria-valuenow="100" aria-describedby="paperTapeQuickSizeHelp">
+        Size: <strong id="paperTapeQuickSizeValue">100%</strong>
+        <span id="paperTapeQuickSizeHelp">Scroll or use arrow keys to resize</span>
+      </div>
+      <div class="tape-quick-lines-label">Visible strokes <span id="paperTapeQuickLineValue">3</span></div>
+      <div class="tape-line-presets" role="group" aria-label="Visible stroke presets">
+        <button type="button" data-tape-lines="3" aria-pressed="true">3</button>
+        <button type="button" data-tape-lines="5" aria-pressed="false">5</button>
+        <button type="button" data-tape-lines="10" aria-pressed="false">10</button>
+        <button type="button" data-tape-lines="30" aria-pressed="false">30</button>
+      </div>
+      <label><input id="paperTapeQuickShowWord" type="checkbox" checked> Show words</label>
+      <div class="tape-quick-actions">
+        <button id="paperTapeQuickReset" type="button">Reset size</button>
+        <button id="paperTapeQuickClear" type="button">Clear tape</button>
+        <button id="paperTapeMoreSettings" type="button">More settings…</button>
+      </div>
+      <div id="paperTapeQuickSaveError" class="tape-save-error hidden" role="status">
+        Could not save tape settings. <button id="paperTapeQuickRetry" type="button">Retry</button>
+      </div>
+    </div>
+
+    <script type="module" src="js/app.js"></script>
+  </body>
+</html>

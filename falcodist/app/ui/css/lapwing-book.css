@@ -1,0 +1,1324 @@
+/* The Lapwing book page (ui/lapwing-book.html): mdBook's stock html theme
+   (fonts.css, variables.css, general.css, chrome.css) and the book's own theme
+   (custom.css, pagetoc.css), rebuilt for the local host. */
+
+/* ---- fonts.css ----
+   mdBook's own fonts, bundled in ui/fonts/lapwing-book/ so the book looks the
+   same on every computer, offline. Open Sans: Apache 2.0; Source Code Pro:
+   SIL OFL 1.1 (licences beside the files). */
+@font-face {
+  font-family: "Open Sans";
+  font-style: normal;
+  font-weight: 300;
+  src: url("/fonts/lapwing-book/open-sans-v17-all-charsets-300.woff2") format("woff2");
+}
+@font-face {
+  font-family: "Open Sans";
+  font-style: italic;
+  font-weight: 300;
+  src: url("/fonts/lapwing-book/open-sans-v17-all-charsets-300italic.woff2") format("woff2");
+}
+@font-face {
+  font-family: "Open Sans";
+  font-style: normal;
+  font-weight: 400;
+  src: url("/fonts/lapwing-book/open-sans-v17-all-charsets-regular.woff2") format("woff2");
+}
+@font-face {
+  font-family: "Open Sans";
+  font-style: italic;
+  font-weight: 400;
+  src: url("/fonts/lapwing-book/open-sans-v17-all-charsets-italic.woff2") format("woff2");
+}
+@font-face {
+  font-family: "Open Sans";
+  font-style: normal;
+  font-weight: 600;
+  src: url("/fonts/lapwing-book/open-sans-v17-all-charsets-600.woff2") format("woff2");
+}
+@font-face {
+  font-family: "Open Sans";
+  font-style: italic;
+  font-weight: 600;
+  src: url("/fonts/lapwing-book/open-sans-v17-all-charsets-600italic.woff2") format("woff2");
+}
+@font-face {
+  font-family: "Open Sans";
+  font-style: normal;
+  font-weight: 700;
+  src: url("/fonts/lapwing-book/open-sans-v17-all-charsets-700.woff2") format("woff2");
+}
+@font-face {
+  font-family: "Open Sans";
+  font-style: italic;
+  font-weight: 700;
+  src: url("/fonts/lapwing-book/open-sans-v17-all-charsets-700italic.woff2") format("woff2");
+}
+@font-face {
+  font-family: "Open Sans";
+  font-style: normal;
+  font-weight: 800;
+  src: url("/fonts/lapwing-book/open-sans-v17-all-charsets-800.woff2") format("woff2");
+}
+@font-face {
+  font-family: "Open Sans";
+  font-style: italic;
+  font-weight: 800;
+  src: url("/fonts/lapwing-book/open-sans-v17-all-charsets-800italic.woff2") format("woff2");
+}
+@font-face {
+  font-family: "Source Code Pro";
+  font-style: normal;
+  font-weight: 500;
+  src: url("/fonts/lapwing-book/source-code-pro-v11-all-charsets-500.woff2") format("woff2");
+}
+
+/* ---- variables.css ---- */
+:root {
+  --sidebar-target-width: 300px;
+  --sidebar-width: min(var(--sidebar-target-width), 80vw);
+  --sidebar-resize-indicator-width: 8px;
+  --sidebar-resize-indicator-space: 2px;
+  --page-padding: 15px;
+  --menu-bar-height: 50px;
+  /* The reader's zoom and column width (book.js's Aa panel). */
+  --lwb-zoom: 1;
+  --lwb-column: 750px;
+  /* The "On this page" list and the room kept between it and the column. */
+  --toc-width: 250px;
+  --toc-gap: 40px;
+  --mono-font: "Source Code Pro", Consolas, "Ubuntu Mono", Menlo, "DejaVu Sans Mono", monospace, monospace;
+  --code-font-size: 0.875em;
+}
+
+.ayu {
+  --steno-background-color: #506477;
+  --code-background-color: #191f26;
+  --bg: hsl(210, 25%, 8%);
+  --fg: #c5c5c5;
+  --sidebar-bg: #14191f;
+  --sidebar-fg: #c8c9db;
+  --sidebar-non-existant: #5c6773;
+  --sidebar-active: #ffb454;
+  --sidebar-spacer: #2d334f;
+  --scrollbar: var(--sidebar-fg);
+  --icons: #737480;
+  --icons-hover: #b7b9cc;
+  --links: #0096cf;
+  --inline-code-color: #ffb454;
+  --theme-popup-bg: #14191f;
+  --theme-popup-border: #5c6773;
+  --theme-hover: #191f26;
+  --quote-bg: hsl(226, 15%, 17%);
+  --quote-border: hsl(226, 15%, 22%);
+  --table-border-color: hsl(210, 25%, 13%);
+  --table-header-bg: hsl(210, 25%, 28%);
+  --table-alternate-bg: hsl(210, 25%, 11%);
+  color-scheme: dark;
+}
+
+.coal {
+  --steno-background-color: #506477;
+  --code-background-color: #1d1f21;
+  --bg: hsl(200, 7%, 8%);
+  --fg: #98a3ad;
+  --sidebar-bg: #292c2f;
+  --sidebar-fg: #a1adb8;
+  --sidebar-non-existant: #505254;
+  --sidebar-active: #3473ad;
+  --sidebar-spacer: #393939;
+  --scrollbar: var(--sidebar-fg);
+  --icons: #43484d;
+  --icons-hover: #b3c0cc;
+  --links: #2b79a2;
+  --inline-code-color: #c5c8c6;
+  --theme-popup-bg: #141617;
+  --theme-popup-border: #43484d;
+  --theme-hover: #1f2124;
+  --quote-bg: hsl(234, 21%, 18%);
+  --quote-border: hsl(234, 21%, 23%);
+  --table-border-color: hsl(200, 7%, 13%);
+  --table-header-bg: hsl(200, 7%, 28%);
+  --table-alternate-bg: hsl(200, 7%, 11%);
+  color-scheme: dark;
+}
+
+.light {
+  --steno-background-color: #dae0f5;
+  --code-background-color: #f6f7f6;
+  --bg: hsl(0, 0%, 100%);
+  --fg: hsl(0, 0%, 0%);
+  --sidebar-bg: #fafafa;
+  --sidebar-fg: hsl(0, 0%, 0%);
+  --sidebar-non-existant: #aaaaaa;
+  --sidebar-active: #1f1fff;
+  --sidebar-spacer: #f4f4f4;
+  --scrollbar: #8f8f8f;
+  --icons: #747474;
+  --icons-hover: #000000;
+  --links: #20609f;
+  --inline-code-color: #301900;
+  --theme-popup-bg: #fafafa;
+  --theme-popup-border: #cccccc;
+  --theme-hover: #e6e6e6;
+  --quote-bg: hsl(197, 37%, 96%);
+  --quote-border: hsl(197, 37%, 91%);
+  --table-border-color: hsl(0, 0%, 95%);
+  --table-header-bg: hsl(0, 0%, 80%);
+  --table-alternate-bg: hsl(0, 0%, 97%);
+  color-scheme: light;
+}
+
+.navy {
+  --steno-background-color: #506477;
+  --code-background-color: #1d1f21;
+  --bg: hsl(226, 23%, 11%);
+  --fg: #bcbdd0;
+  --sidebar-bg: #282d3f;
+  --sidebar-fg: #c8c9db;
+  --sidebar-non-existant: #505274;
+  --sidebar-active: #2b79a2;
+  --sidebar-spacer: #2d334f;
+  --scrollbar: var(--sidebar-fg);
+  --icons: #737480;
+  --icons-hover: #b7b9cc;
+  --links: #2b79a2;
+  --inline-code-color: #e7eae7;
+  --theme-popup-bg: #161923;
+  --theme-popup-border: #737480;
+  --theme-hover: #282e40;
+  --quote-bg: hsl(226, 15%, 17%);
+  --quote-border: hsl(226, 15%, 22%);
+  --table-border-color: hsl(226, 23%, 16%);
+  --table-header-bg: hsl(226, 23%, 31%);
+  --table-alternate-bg: hsl(226, 23%, 14%);
+  color-scheme: dark;
+}
+
+.rust {
+  --steno-background-color: #C4B5A8;
+  --code-background-color: #f6f7f6;
+  --bg: hsl(60, 9%, 87%);
+  --fg: #262625;
+  --sidebar-bg: #3b2e2a;
+  --sidebar-fg: #c8c9db;
+  --sidebar-non-existant: #505254;
+  --sidebar-active: #e69f67;
+  --sidebar-spacer: #45373a;
+  --scrollbar: var(--sidebar-fg);
+  --icons: #737480;
+  --icons-hover: #262625;
+  --links: #2b79a2;
+  --inline-code-color: #6e6b5e;
+  --theme-popup-bg: #e1e1db;
+  --theme-popup-border: #b38f6b;
+  --theme-hover: #99908a;
+  --quote-bg: hsl(60, 5%, 75%);
+  --quote-border: hsl(60, 5%, 70%);
+  --table-border-color: hsl(60, 9%, 82%);
+  --table-header-bg: #b3a497;
+  --table-alternate-bg: hsl(60, 9%, 84%);
+  color-scheme: light;
+}
+
+/* ---- general.css ---- */
+html {
+  font-family: "Open Sans", "Segoe UI", sans-serif;
+  color: var(--fg);
+  background-color: var(--bg);
+  text-size-adjust: none;
+  font-size: 62.5%;
+  scrollbar-color: var(--scrollbar) var(--bg);
+}
+
+body {
+  margin: 0;
+  font-size: 1.6rem;
+  overflow-x: hidden;
+}
+
+/* Until book.js has rendered the chapter only the theme's background shows. */
+html.book-loading body { visibility: hidden; }
+
+code {
+  font-family: var(--mono-font) !important;
+  font-size: var(--code-font-size);
+  direction: ltr !important;
+}
+
+.left { float: left; }
+.right { float: right; }
+.boring { opacity: 0.6; }
+.hide-boring .boring { display: none; }
+.hidden { display: none !important; }
+
+h2, h3 { margin-block-start: 2.5em; }
+h4, h5 { margin-block-start: 2em; }
+
+.header + .header h3,
+.header + .header h4,
+.header + .header h5 {
+  margin-block-start: 1em;
+}
+
+h1:target::before,
+h2:target::before,
+h3:target::before,
+h4:target::before,
+h5:target::before,
+h6:target::before {
+  display: inline-block;
+  content: "»";
+  margin-inline-start: -30px;
+  width: 30px;
+}
+
+.content-wrap [id] {
+  scroll-margin-top: calc(var(--menu-bar-height) / var(--lwb-zoom) + 0.5em);
+}
+
+.page {
+  outline: 0;
+  padding: 0 var(--page-padding);
+  margin-block-start: calc(0px - var(--menu-bar-height));
+}
+
+.page-wrapper {
+  box-sizing: border-box;
+  background-color: var(--bg);
+}
+
+.js:not(.sidebar-resizing) .page-wrapper {
+  transition: margin-left 0.3s ease, transform 0.3s ease;
+}
+
+.content {
+  overflow-y: auto;
+  padding: 0 5px 50px 5px;
+}
+
+/* The column and the "On this page" list (book.js). Docked (pinned), the list
+   has the last column, near the page's right edge, and the column centres in
+   the room left of it, --lwb-column wide on screen or less in a small window.
+   Otherwise that column is empty and the list peeks: it floats in over the
+   page from the right edge and slides away again. The column slides as the
+   list docks or goes. The zoom scales the chapter alone, not the column's
+   width or the list. */
+#content-toc-wrap {
+  display: grid;
+  grid-template-columns: 1fr minmax(0, var(--lwb-column)) 1fr 0px;
+}
+
+#content-toc-wrap.toc-docked {
+  grid-template-columns: 1fr minmax(0, var(--lwb-column)) 1fr calc(var(--toc-width) + var(--toc-gap));
+}
+
+#content-toc-wrap.toc-ready { transition: grid-template-columns 0.22s ease; }
+
+main {
+  grid-column: 2;
+  min-width: 0;
+}
+
+.content-wrap { zoom: var(--lwb-zoom); }
+
+.sidetoc {
+  grid-column: 4;
+  min-width: 0;
+}
+
+.no-sidetoc .sidetoc { display: none; }
+
+.toc-docked .sidetoc {
+  padding-inline-start: var(--toc-gap);
+  margin-top: 20px;
+}
+
+.lwb-toc-panel {
+  display: none;
+  flex-direction: column;
+  width: var(--toc-width);
+}
+
+.toc-docked .lwb-toc-panel {
+  display: flex;
+  position: fixed;
+  max-height: calc(100vh - var(--menu-bar-height) - 40px);
+}
+
+.lwb-toc-panel.peek,
+.lwb-toc-panel.peek-out {
+  display: flex;
+  position: fixed;
+  top: var(--menu-bar-height);
+  right: 0;
+  bottom: 0;
+  z-index: 100;
+  padding: 14px 12px 14px 14px;
+  border-inline-start: 1px solid var(--table-border-color);
+  background: var(--bg);
+  box-shadow: -12px 0 36px rgb(0 0 0 / 0.28);
+  will-change: transform;
+}
+
+.lwb-toc-panel.peek { animation: lwb-toc-peek-in 0.24s cubic-bezier(0.16, 1, 0.3, 1); }
+/* A docked list let go is already on screen. */
+.lwb-toc-panel.peek.peek-steady { animation: none; }
+
+.lwb-toc-panel.peek-out {
+  pointer-events: none;
+  animation: lwb-toc-peek-out 0.2s cubic-bezier(0.5, 0, 0.75, 0) forwards;
+}
+
+@keyframes lwb-toc-peek-in {
+  from { transform: translateX(100%); box-shadow: 0 0 0 rgb(0 0 0 / 0); }
+  to { transform: translateX(0); }
+}
+
+@keyframes lwb-toc-peek-out {
+  from { transform: translateX(0); }
+  to { transform: translateX(100%); box-shadow: 0 0 0 rgb(0 0 0 / 0); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  #content-toc-wrap.toc-ready { transition: none; }
+  .lwb-toc-panel.peek,
+  .lwb-toc-panel.peek-out { animation: none; }
+}
+
+.lwb-panel-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0 0 6px 10px;
+  color: var(--icons);
+  font-size: 1.2rem;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+/* A side panel's pin, as the app's sidebar pin: tilted reads as "loose",
+   upright and filled as pinned. */
+.lwb-pin {
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  border: 0;
+  border-radius: 4px;
+  background: none;
+  color: var(--icons);
+  cursor: pointer;
+}
+
+.lwb-pin:hover {
+  color: var(--icons-hover);
+  background: var(--theme-hover);
+}
+
+.lwb-pin svg {
+  width: 15px;
+  height: 15px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  transform: rotate(45deg);
+  transition: transform 0.15s ease;
+}
+
+.lwb-pin[aria-pressed="true"] svg {
+  transform: none;
+  fill: currentColor;
+}
+
+.pagetoc {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+}
+
+.content .pagetoc a {
+  display: block;
+  padding: 5px 0 5px 10px;
+  border-inline-start: 1px solid var(--sidebar-bg);
+  color: var(--fg);
+  font-weight: normal;
+  text-align: start;
+  text-decoration: none;
+}
+
+.content .pagetoc a:hover,
+.content .pagetoc a.active {
+  background: var(--sidebar-bg);
+  color: var(--sidebar-fg);
+  text-decoration: none;
+}
+
+.content .pagetoc a.pagetoc-H2 { padding-inline-start: 20px; }
+.content .pagetoc a.pagetoc-H3 { padding-inline-start: 40px; }
+.content .pagetoc a.pagetoc-H4 { padding-inline-start: 60px; }
+
+@media print {
+  .sidetoc { display: none; }
+}
+
+.content p { line-height: 1.45em; }
+.content ol { line-height: 1.45em; }
+.content ul { line-height: 1.45em; }
+.content a { text-decoration: none; font-weight: bold; }
+.content a:hover { text-decoration: underline; }
+.content img, .content video { max-width: 100%; }
+
+.content .header:link,
+.content .header:visited {
+  color: var(--fg);
+}
+
+.content .header:link,
+.content .header:visited:hover {
+  text-decoration: none;
+}
+
+.table-wrapper {
+  overflow-x: auto;
+}
+
+table {
+  margin: 0 auto;
+  border-collapse: collapse;
+}
+
+table td {
+  padding: 3px 20px;
+  border: 1px var(--table-border-color) solid;
+}
+
+table thead {
+  background: var(--table-header-bg);
+}
+
+table thead td,
+table thead th {
+  font-weight: 700;
+  border: none;
+}
+
+table thead th {
+  padding: 3px 20px;
+}
+
+table thead tr {
+  border: 1px var(--table-header-bg) solid;
+}
+
+table tbody tr:nth-child(2n) {
+  background: var(--table-alternate-bg);
+}
+
+blockquote {
+  margin: 20px 0;
+  padding: 0 20px;
+  color: var(--fg);
+  background-color: var(--quote-bg);
+  border-block-start: 0.1em solid var(--quote-border);
+  border-block-end: 0.1em solid var(--quote-border);
+}
+
+kbd {
+  background-color: var(--table-border-color);
+  border-radius: 4px;
+  border: solid 1px var(--theme-popup-border);
+  box-shadow: inset 0 -1px 0 var(--theme-hover);
+  display: inline-block;
+  font-size: var(--code-font-size);
+  font-family: var(--mono-font);
+  line-height: 10px;
+  padding: 4px 5px;
+  vertical-align: middle;
+}
+
+:not(.footnote-definition) + .footnote-definition,
+.footnote-definition + :not(.footnote-definition) {
+  margin-block-start: 2em;
+}
+
+.tooltiptext {
+  position: absolute;
+  visibility: hidden;
+}
+
+/* highlight.js gives every code element this box; the book recolors it. */
+.hljs {
+  display: block;
+  overflow-x: auto;
+  padding: 0.5em;
+  color: var(--fg);
+}
+
+:not(pre) > .hljs {
+  display: inline;
+  padding: 0.1em 0.3em;
+  border-radius: 3px;
+  background-color: var(--steno-background-color);
+}
+
+.code-mono { background-color: var(--code-background-color) !important; }
+
+:not(pre):not(a) > .hljs {
+  color: var(--inline-code-color);
+  overflow-x: initial;
+}
+
+a:hover > .hljs { text-decoration: underline; }
+
+pre {
+  position: relative;
+}
+
+pre > code {
+  display: block;
+  padding: 1rem;
+  background-color: var(--quote-bg);
+  border-radius: 3px;
+}
+
+/* ---- chrome.css ---- */
+html.js body { overscroll-behavior-y: none; }
+a { color: var(--links); }
+
+.icon-button svg,
+.mobile-nav-chapters svg {
+  width: 1em;
+  height: 1em;
+  fill: currentColor;
+  vertical-align: middle;
+  pointer-events: none;
+}
+
+#mdbook-menu-bar,
+#mdbook-menu-bar-hover-placeholder {
+  z-index: 101;
+  margin: auto calc(0px - var(--page-padding));
+}
+
+#mdbook-menu-bar {
+  position: sticky;
+  top: 0;
+  display: flex;
+  flex-wrap: wrap;
+  background-color: var(--bg);
+  border-block-end-color: var(--bg);
+  border-block-end-width: 1px;
+  border-block-end-style: solid;
+  transition: transform 0.22s cubic-bezier(0.16, 1, 0.3, 1), opacity 0.18s ease;
+}
+
+#mdbook-menu-bar.bar-hidden {
+  transform: translateY(-100%);
+  opacity: 0;
+  pointer-events: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  #mdbook-menu-bar { transition: none; }
+}
+
+#mdbook-menu-bar-hover-placeholder {
+  position: sticky;
+  top: 0;
+  height: var(--menu-bar-height);
+  pointer-events: none;
+}
+
+#mdbook-menu-bar.bordered {
+  border-block-end-color: var(--table-border-color);
+}
+
+#mdbook-menu-bar .icon-button,
+#mdbook-menu-bar a {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  height: var(--menu-bar-height);
+  padding: 0 8px;
+  z-index: 10;
+  line-height: var(--menu-bar-height);
+  cursor: pointer;
+  transition: color 0.5s;
+  font-size: 2rem;
+}
+
+.icon-button {
+  border: none;
+  background: none;
+  padding: 0;
+  color: inherit;
+}
+
+.left-buttons {
+  display: flex;
+  margin: 0 5px;
+}
+
+.right-buttons {
+  position: relative;
+  display: flex;
+  margin: 0 15px;
+}
+
+.right-buttons a {
+  text-decoration: none;
+}
+
+/* Previous / Next chapter, greyed at the book's ends (book.js). */
+.lwb-bar-nav[rel="prev"] { margin-inline-start: 6px; }
+#mdbook-menu-bar .lwb-bar-nav[aria-disabled="true"] { opacity: 0.35; pointer-events: none; }
+
+/* Aa: the zoom and width panel (book.js). */
+#mdbook-menu-bar .lwb-reading-toggle { font-size: 1.8rem; font-weight: 600; }
+
+.lwb-reading {
+  position: absolute;
+  top: var(--menu-bar-height);
+  right: 0;
+  z-index: 1000;
+  display: none;
+  min-width: 230px;
+  padding: 10px 12px;
+  border: 1px solid var(--theme-popup-border);
+  border-radius: 4px;
+  background: var(--theme-popup-bg);
+  color: var(--fg);
+  font-size: 1.4rem;
+  box-shadow: 0 6px 18px rgb(0 0 0 / 0.18);
+}
+
+.lwb-reading.is-open { display: block; }
+
+.lwb-reading-row {
+  display: grid;
+  grid-template-columns: 4.2em 2.2em 1fr 2.2em;
+  align-items: center;
+  gap: 6px;
+  margin-block: 4px;
+}
+
+.lwb-reading-name,
+.lwb-reading-keys { color: var(--icons); }
+.lwb-reading-keys { font-size: 0.85em; }
+.lwb-reading-value { text-align: center; font-variant-numeric: tabular-nums; }
+
+.lwb-reading-step,
+.lwb-reading-reset {
+  height: 2em;
+  border: 1px solid var(--theme-popup-border);
+  border-radius: 4px;
+  background: none;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+
+.lwb-reading-step { font-size: 1.15em; line-height: 1; }
+.lwb-reading-reset { padding: 0 10px; }
+.lwb-reading-step:hover:not(:disabled),
+.lwb-reading-reset:hover { background: var(--theme-hover); }
+.lwb-reading-step:disabled { opacity: 0.35; cursor: default; }
+
+.lwb-reading-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin-top: 8px;
+  padding-top: 8px;
+  border-top: 1px solid var(--theme-popup-border);
+}
+
+.left-buttons,
+.right-buttons {
+  color: var(--icons);
+}
+
+.icon-button:hover,
+.right-buttons a:hover,
+label.icon-button:hover {
+  color: var(--icons-hover);
+}
+
+.menu-title {
+  display: inline-block;
+  font-weight: 200;
+  font-size: 2.4rem;
+  line-height: var(--menu-bar-height);
+  text-align: center;
+  margin: 0;
+  flex: 1;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.menu-title {
+  cursor: pointer;
+}
+
+.menu-bar,
+.menu-bar:visited,
+.mobile-nav-chapters,
+.mobile-nav-chapters:visited,
+.menu-bar .icon-button,
+.menu-bar a i {
+  color: var(--icons);
+}
+
+.menu-bar i:hover,
+.menu-bar .icon-button:hover,
+.mobile-nav-chapters:hover {
+  color: var(--icons-hover);
+}
+
+/* Previous / Next under the chapter (book.js). */
+.nav-wrapper {
+  display: flow-root;
+  margin-block-start: 50px;
+}
+
+.mobile-nav-chapters {
+  font-size: 2.5em;
+  text-align: center;
+  text-decoration: none;
+  width: 90px;
+  border-radius: 5px;
+  background-color: var(--sidebar-bg);
+}
+
+.previous { float: left; }
+.next { float: right; }
+
+/* Sidebar */
+.sidebar {
+  position: fixed;
+  left: 0;
+  top: 0;
+  bottom: 0;
+  display: flex;
+  flex-direction: column;
+  width: var(--sidebar-width);
+  font-size: 0.875em;
+  box-sizing: border-box;
+  -webkit-overflow-scrolling: touch;
+  overscroll-behavior-y: contain;
+  background-color: var(--sidebar-bg);
+  color: var(--sidebar-fg);
+}
+
+.sidebar-iframe-outer { display: none; }
+
+.sidebar-scrollbox {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  padding: 0 10px 10px;
+}
+
+.sidebar .lwb-panel-head {
+  padding: 10px 8px 4px 20px;
+  color: var(--sidebar-fg);
+  opacity: 0.75;
+}
+
+.sidebar .lwb-pin { color: inherit; }
+
+/* Peek (book.js): a hidden sidebar floats in over the page below the bar, so
+   its button stays in reach and the text never moves. */
+#mdbook-sidebar.peek,
+#mdbook-sidebar.peek-out {
+  top: var(--menu-bar-height);
+  z-index: 100;
+  transform: none;
+  transition: none;
+  box-shadow: 12px 0 36px rgb(0 0 0 / 0.28);
+  will-change: transform;
+}
+
+#mdbook-sidebar.peek { animation: lwb-sidebar-peek-in 0.24s cubic-bezier(0.16, 1, 0.3, 1); }
+#mdbook-sidebar.peek.peek-steady { animation: none; }
+
+#mdbook-sidebar.peek-out {
+  pointer-events: none;
+  animation: lwb-sidebar-peek-out 0.2s cubic-bezier(0.5, 0, 0.75, 0) forwards;
+}
+
+@keyframes lwb-sidebar-peek-in {
+  from { transform: translateX(-100%); box-shadow: 0 0 0 rgb(0 0 0 / 0); }
+  to { transform: translateX(0); }
+}
+
+@keyframes lwb-sidebar-peek-out {
+  from { transform: translateX(0); }
+  to { transform: translateX(-100%); box-shadow: 0 0 0 rgb(0 0 0 / 0); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  #mdbook-sidebar.peek,
+  #mdbook-sidebar.peek-out { animation: none; }
+}
+
+.js:not(.sidebar-resizing) .sidebar {
+  transition: transform 0.3s;
+}
+
+.sidebar code {
+  line-height: 2em;
+}
+
+.sidebar .sidebar-scrollbox { scrollbar-color: var(--scrollbar) var(--sidebar-bg); }
+
+.sidebar-hidden .sidebar {
+  transform: translateX(calc(0px - var(--sidebar-width)));
+}
+
+.sidebar::-webkit-scrollbar { background: var(--sidebar-bg); }
+.sidebar::-webkit-scrollbar-thumb { background: var(--scrollbar); }
+
+.sidebar-visible .page-wrapper {
+  transform: translateX(var(--sidebar-width));
+}
+
+@media only screen and (min-width: 620px) {
+  .sidebar-visible .page-wrapper {
+    transform: none;
+    margin-inline-start: var(--sidebar-width);
+  }
+}
+
+.chapter {
+  list-style: none outside none;
+  padding-inline-start: 0;
+  line-height: 2.2em;
+}
+
+.chapter ol {
+  width: 100%;
+}
+
+.chapter li {
+  display: flex;
+  color: var(--sidebar-non-existant);
+}
+
+.chapter li a {
+  display: block;
+  padding: 0;
+  text-decoration: none;
+  color: var(--sidebar-fg);
+}
+
+.chapter li a:hover {
+  color: var(--sidebar-active);
+}
+
+.chapter li a.active {
+  color: var(--sidebar-active);
+}
+
+.chapter li.chapter-item {
+  line-height: 1.5em;
+  margin-block-start: 0.6em;
+}
+
+.chapter li.spacer {
+  width: 100%;
+  height: 3px;
+  margin: 5px 0px;
+}
+
+.chapter li.spacer {
+  background-color: var(--sidebar-spacer);
+}
+
+/* Theme menu popup */
+.theme-popup {
+  position: absolute;
+  left: 10px;
+  top: var(--menu-bar-height);
+  z-index: 1000;
+  border-radius: 4px;
+  font-size: 0.7em;
+  color: var(--fg);
+  background: var(--theme-popup-bg);
+  border: 1px solid var(--theme-popup-border);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: none;
+  overflow: hidden;
+}
+
+.theme-popup.is-open { display: block; }
+
+.theme-popup .default {
+  color: var(--icons);
+}
+
+.theme-popup .theme {
+  width: 100%;
+  border: 0;
+  margin: 0;
+  padding: 2px 20px;
+  line-height: 25px;
+  white-space: nowrap;
+  text-align: start;
+  cursor: pointer;
+  color: inherit;
+  background: inherit;
+  font-size: inherit;
+}
+
+.theme-popup .theme:hover {
+  background-color: var(--theme-hover);
+}
+
+.theme-selected::before {
+  display: inline-block;
+  content: "✓";
+  margin-inline-start: -14px;
+  width: 14px;
+}
+
+/* ---- The app's pictures (js/lapwing-book/diagrams.js), in the book's colors ---- */
+
+steno-outline, qwerty-typing, steno-terms, steno-fingers, steno-qwerty, steno-groups, steno-order, steno-words, steno-priority, steno-sheet, steno-emily {
+  display: block;
+  margin: 1.5em auto;
+}
+steno-outline, qwerty-typing, steno-fingers, steno-qwerty, steno-groups, steno-order, steno-words, steno-sheet, steno-emily {
+  --steno-on: var(--fg);
+  --steno-label-on: var(--bg);
+  --steno-off: color-mix(in srgb, var(--fg) 6%, transparent);
+  --steno-line: color-mix(in srgb, var(--fg) 45%, transparent);
+  --steno-label: var(--fg);
+}
+steno-outline, steno-words { max-width: 460px; }
+/* A table of boards (Chapters 18, 20) takes the page, its columns even, each
+   board its whole cell. */
+table:has(steno-outline) { width: 100%; table-layout: fixed; }
+td steno-outline { max-width: none; margin: 0.5em 0 0.3em; }
+qwerty-typing { max-width: 600px; }
+steno-terms { max-width: 420px; }
+steno-fingers { max-width: 640px; }
+steno-qwerty { max-width: 640px; }
+steno-groups, steno-order { max-width: 640px; --lwb-mark: #d9534f; }
+.lwb-board svg, .lwb-finger-board svg, steno-qwerty svg, steno-groups svg, steno-order svg { display: block; width: 100%; height: auto; }
+
+/* Finger zones: the book's picture had pale blue zones and gold fingertips. */
+steno-fingers {
+  --lwb-finger-zone: color-mix(in srgb, var(--links) 14%, transparent);
+  --lwb-finger-zone-on: color-mix(in srgb, var(--links) 30%, transparent);
+  --lwb-finger-dot: #c79000;
+}
+.lwb-finger-zone { fill: var(--lwb-finger-zone); stroke: color-mix(in srgb, var(--fg) 30%, transparent); stroke-width: 0.5; }
+.lwb-finger.is-active .lwb-finger-zone { fill: var(--lwb-finger-zone-on); }
+.lwb-finger-name { fill: var(--fg); font: 4.6px "Open Sans", sans-serif; }
+.lwb-finger-dot { fill: var(--lwb-finger-dot); stroke: color-mix(in srgb, var(--fg) 70%, transparent); stroke-width: 0.5; pointer-events: none; }
+.lwb-finger-board .steno-key-group { cursor: default; }
+
+/* Keys steno leaves alone fade further than the app's half strength. */
+steno-qwerty .qwerty-key-group.is-unused { opacity: 0.3; }
+[data-steno-idle-labels="dim"] .lwb-board .steno-key-group.is-idle text { opacity: 0.3; }
+[data-steno-idle-labels="hide"] .lwb-board .steno-key-group.is-idle text { opacity: 0; }
+
+.lwb-typed {
+  position: relative;
+  --mt-caret: var(--links);
+  font-family: var(--mono-font);
+  font-size: 1.6em;
+  text-align: center;
+  margin-bottom: 0.4em;
+  white-space: pre;
+}
+.lwb-typed-rest { opacity: 0.35; }
+.lwb-steps {
+  font-family: var(--mono-font);
+  text-align: center;
+  margin-top: 0.6em;
+}
+.lwb-step, .lwb-step-sep { opacity: 0.4; }
+.lwb-step-sep { padding: 0 0.15em; }
+.lwb-step.is-done { opacity: 0.8; }
+.lwb-step.is-current { opacity: 1; font-weight: bold; color: var(--links); }
+
+steno-terms {
+  --lwb-chord: #e0242b;
+  --lwb-sep: #1fa98f;
+  --lwb-stroke: #1f8fe0;
+  --lwb-outline: #6d34e6;
+}
+.coal steno-terms, .navy steno-terms, .ayu steno-terms {
+  --lwb-chord: #ff6b6b;
+  --lwb-sep: #4fd1b8;
+  --lwb-stroke: #5aa9ff;
+  --lwb-outline: #a78bfa;
+}
+steno-terms svg { display: block; width: 100%; height: auto; }
+.lwb-term-line { fill: none; stroke-width: 2; stroke: var(--fg); }
+.lwb-term-key { font: bold 21px var(--mono-font); fill: var(--fg); }
+.lwb-term-key-small { font-family: var(--mono-font); font-weight: bold; }
+.lwb-term-title { font: bold 17px "Open Sans", sans-serif; }
+.lwb-term-note { font: 12.5px "Open Sans", sans-serif; fill: var(--fg); }
+.lwb-term-line.lwb-term-chord { stroke: var(--lwb-chord); }
+.lwb-term-line.lwb-term-sep { stroke: var(--lwb-sep); }
+.lwb-term-line.lwb-term-stroke { stroke: var(--lwb-stroke); }
+.lwb-term-line.lwb-term-outline { stroke: var(--lwb-outline); }
+text.lwb-term-chord, tspan.lwb-term-chord { fill: var(--lwb-chord); }
+text.lwb-term-sep { fill: var(--lwb-sep); }
+text.lwb-term-stroke { fill: var(--lwb-stroke); }
+text.lwb-term-outline { fill: var(--lwb-outline); }
+
+/* <steno-demo>: Practice's scores and three lines, then the board and tape. */
+steno-demo {
+  display: block;
+  margin: 1.5em auto;
+  max-width: 720px;
+  --steno-on: var(--fg);
+  --steno-label-on: var(--bg);
+  --steno-off: color-mix(in srgb, var(--fg) 6%, transparent);
+  --steno-line: color-mix(in srgb, var(--fg) 45%, transparent);
+  --steno-label: var(--fg);
+}
+.lwb-demo-scores {
+  font-family: var(--mono-font);
+  font-size: 0.9em;
+  text-align: center;
+  margin-bottom: 0.8em;
+}
+.lwb-demo-sep { opacity: 0.5; padding: 0 0.5em; }
+.lwb-demo-text {
+  --lwb-line: 1.7em;
+  height: calc(var(--lwb-line) * 3);
+  overflow: hidden;
+  font-family: var(--mono-font);
+  font-size: 1.15em;
+}
+.lwb-demo-lines {
+  line-height: var(--lwb-line);
+  position: relative;
+  transition: transform 0.2s ease;
+}
+.lwb-demo-word { opacity: 0.4; }
+.lwb-demo-word.is-typed { opacity: 1; }
+.lwb-demo-word.is-current { opacity: 1; }
+.lwb-demo-rest { opacity: 0.4; }
+/* The app's text cursor (core/text-cursor.js) glides over the lines. */
+steno-demo { --mt-caret: var(--links); }
+.lwb-demo-stage {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 1.5em;
+  align-items: center;
+  margin-top: 1em;
+}
+.lwb-demo-tape {
+  font-size: 0.8em;
+  min-width: 22em;
+  height: calc(7 * 1.6em);
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
+  line-height: 1.6em;
+  overflow: hidden;
+}
+.lwb-demo-tape .paper-tape-word { opacity: 0.7; white-space: nowrap; }
+/* As the app's tape (reader-typography.css): joined parts in italic, tags dim. */
+.lwb-demo-tape .tape-attached { font-style: italic; }
+.lwb-demo-tape .tape-tag { margin-inline-start: 0.4em; font-size: 0.85em; opacity: 0.6; }
+.lwb-demo-tape .tape-tag + .tape-tag::before { content: "· "; }
+.lwb-demo-tape .paper-tape-word.is-command-only .tape-tag { opacity: 1; }
+.lwb-demo-tape .paper-tape-word.is-command-only .tape-tag:first-child { margin-inline-start: 0; }
+.lwb-demo-status { text-align: center; opacity: 0.7; font-style: italic; }
+
+/* <book-voice>: a play button and the words it speaks (js/lapwing-book/voice.js). */
+book-voice {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.4em 0.8em;
+  margin: 1em 0;
+}
+.lwb-voice-play {
+  display: inline-grid;
+  place-items: center;
+  width: 2.2em;
+  height: 2.2em;
+  padding: 0;
+  border: 1px solid var(--theme-popup-border);
+  border-radius: 50%;
+  background: transparent;
+  color: var(--links);
+  cursor: pointer;
+}
+.lwb-voice-play:hover,
+book-voice.is-playing .lwb-voice-play { background: var(--theme-hover, rgba(127, 127, 127, 0.15)); }
+.lwb-voice-play svg {
+  width: 1.2em;
+  height: 1.2em;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.lwb-voice-play svg rect { fill: currentColor; }
+.lwb-voice-spin { animation: lwb-voice-spin 0.8s linear infinite; }
+@keyframes lwb-voice-spin { to { transform: rotate(360deg); } }
+.lwb-voice-words { display: inline-flex; flex-wrap: wrap; gap: 0.3em 0.8em; }
+.lwb-voice-word { opacity: 0.75; transition: color 0.15s, opacity 0.15s; }
+book-voice.is-playing .lwb-voice-word { opacity: 0.45; }
+book-voice .lwb-voice-word.is-current { opacity: 1; color: var(--links); font-weight: 600; }
+.lwb-voice-status { flex-basis: 100%; font-size: 0.85em; opacity: 0.75; }
+.lwb-voice-status:empty { display: none; }
+
+/* <steno-groups> and <steno-order>: red boxes and arrows, as in the book's pictures. */
+.lwb-group-box { fill: none; stroke: var(--lwb-mark); stroke-width: 0.9; }
+.lwb-group-name { fill: var(--lwb-mark); font: 6px "Open Sans", sans-serif; }
+.lwb-order-line { fill: none; stroke: var(--lwb-mark); stroke-width: 1; stroke-linecap: round; }
+.lwb-order-head { fill: var(--lwb-mark); }
+
+/* Boards side by side, two to a row; a last odd one is centred at the same width. */
+.lwb-boards { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 1.5em; max-width: 720px; margin: 1.5em auto; }
+.lwb-boards > steno-outline { margin: 0; max-width: none; }
+.lwb-boards > steno-outline:last-child:nth-child(odd) { grid-column: 1 / -1; justify-self: center; width: calc(50% - 0.75em); }
+/* Cards (Chapter 26): the outline and its name over the board, two to a row,
+   with a line down the middle of each pair and a line between rows, both in
+   the middle of the gap; a last odd one centred at the same width. */
+.lwb-cards { --lwb-card-gap: 2.2em; --lwb-card-row-gap: 2em; gap: var(--lwb-card-row-gap) var(--lwb-card-gap); max-width: none; }
+.lwb-card { position: relative; margin: 0; min-width: 0; }
+.lwb-card:nth-child(odd):not(:last-child)::after {
+  content: "";
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  right: calc(var(--lwb-card-gap) / -2);
+  border-right: 1px solid color-mix(in srgb, var(--fg) 25%, transparent);
+}
+.lwb-card:nth-child(n + 3)::before {
+  content: "";
+  position: absolute;
+  top: calc(var(--lwb-card-row-gap) / -2);
+  left: 0;
+  right: 0;
+  border-top: 1px solid color-mix(in srgb, var(--fg) 25%, transparent);
+}
+/* The row line runs on across the gap, left card to right card. */
+.lwb-card:nth-child(n + 3):nth-child(odd):not(:last-child)::before { right: calc(var(--lwb-card-gap) / -2); }
+.lwb-card:nth-child(n + 3):nth-child(even)::before { left: calc(var(--lwb-card-gap) / -2); }
+.lwb-card > figcaption { display: flex; flex-wrap: wrap; align-items: center; gap: 0.3em 0.6em; margin-bottom: 0.5em; }
+/* What the outline does, as a key cap beside it. */
+.lwb-key {
+  display: inline-block;
+  padding: 0.1em 0.55em;
+  border: 1px solid color-mix(in srgb, var(--fg) 35%, transparent);
+  border-bottom-width: 2px;
+  border-radius: 5px;
+  background: color-mix(in srgb, var(--fg) 6%, transparent);
+  font-family: inherit;
+  font-size: 0.9em;
+  line-height: 1.4;
+}
+.lwb-card > steno-outline { margin: 0; max-width: none; }
+.lwb-card:last-child:nth-child(odd) { grid-column: 1 / -1; justify-self: center; width: calc(50% - var(--lwb-card-gap) / 2); }
+
+/* An outline in a line of text: the book's code font, no code box. */
+.lwb-outline { font-family: var(--mono-font); }
+
+/* <steno-words>: the pronunciation loop. The voice button is <book-voice>'s. */
+.lwb-words-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 0.4em 0.8em;
+  margin-top: 0.8em;
+}
+.lwb-words-list { display: inline-flex; flex-wrap: wrap; justify-content: center; gap: 0.3em 1em; }
+.lwb-words-item { opacity: 0.55; transition: color 0.15s, opacity 0.15s; }
+.lwb-words-item.is-current { opacity: 1; color: var(--links); }
+steno-words.is-playing .lwb-voice-play { background: var(--theme-hover, rgba(127, 127, 127, 0.15)); }
+steno-words .lwb-voice-status { text-align: center; }
+/* "el(e)phant": a letter dropped in speech. */
+.lwb-dropped { opacity: 0.3; }
+/* split: the word's syllables and sounds under it. */
+.lwb-words-notes {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.15em;
+  margin: -0.2em 0 0.5em;
+  font-family: var(--mono-font);
+  opacity: 0.7;
+}
+
+/* <steno-priority>: Chapter 8's flowcharts, drawn as the book's pictures. */
+.lwb-chart { display: block; width: 100%; height: auto; }
+.lwb-chart text { fill: var(--fg); font-size: 14px; text-anchor: middle; dominant-baseline: central; }
+.lwb-chart-node { fill: color-mix(in srgb, var(--links) 10%, var(--bg)); stroke: color-mix(in srgb, var(--links) 65%, var(--bg)); stroke-width: 1; }
+.lwb-chart-edge { fill: none; stroke: color-mix(in srgb, var(--fg) 85%, var(--bg)); stroke-width: 1.6; }
+.lwb-chart-head { fill: color-mix(in srgb, var(--fg) 85%, var(--bg)); }
+.lwb-chart-label { fill: color-mix(in srgb, var(--fg) 10%, var(--bg)); }
+
+/* <steno-sheet>: the book's printable graphics, in a fold-out. */
+.lwb-sheet-box { margin: 0.6em 0; }
+.lwb-sheet-box > summary { cursor: pointer; color: var(--links); }
+.lwb-sheet-box > steno-sheet { margin: 1em auto 1.5em; }
+.lwb-sheet {
+  display: grid;
+  grid-template-columns: repeat(var(--lwb-sheet-columns, 5), minmax(0, 1fr));
+  gap: 1.6em 1.2em;
+}
+.lwb-sheet-cell { position: relative; }
+.lwb-sheet-label {
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  font-size: 1.6em;
+  font-weight: bold;
+  line-height: 1;
+}
+
+/* <steno-emily>: Chapter 25's charts, in the graphics' colors. */
+.is-group-starter, .is-group-ender, .is-group-shift { --lwb-group: #ff9a9a; }
+.is-group-spacing, .is-group-super { --lwb-group: #f5cf6b; }
+.is-group-capital, .is-group-ctrl { --lwb-group: #7cc4ff; }
+.is-group-variant { --lwb-group: #b8ec6b; }
+.is-group-symbol, .is-group-alt { --lwb-group: #d58cf0; }
+.is-group-repeat, .is-group-character { --lwb-group: #a99aff; }
+.lwb-board .steno-key[class*="is-group-"] { fill: var(--lwb-group); stroke: var(--lwb-group); }
+.lwb-board .steno-key-label[class*="is-group-"] { fill: #18181b; }
+.lwb-emily-top { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 1em 2em; margin-bottom: 1.5em; }
+.lwb-emily-top .lwb-board { flex: 0 1 340px; min-width: 240px; }
+.lwb-emily-legend { flex: 1 1 260px; margin: 0; padding: 0; list-style: none; }
+.lwb-emily-legend li { margin: 0.35em 0; }
+.lwb-swatch { display: inline-block; width: 0.9em; height: 0.9em; margin-right: 0.5em; vertical-align: -0.1em; border-radius: 3px; background: var(--lwb-group); }
+.lwb-emily-name { font-weight: bold; }
+.lwb-emily-note { display: block; margin-left: 1.4em; font-size: 0.88em; opacity: 0.75; }
+.lwb-emily-table {
+  display: grid;
+  grid-template-columns: 2em repeat(12, minmax(0, 1fr));
+  align-items: center;
+  gap: 0.25em 0.3em;
+  text-align: center;
+}
+.lwb-emily-gap { grid-column: 1 / -1; height: 1.2em; }
+.lwb-mini { display: block; width: 100%; max-width: 2.6em; margin: 0 auto; }
+.lwb-mini-variant { max-width: 1.8em; }
+.lwb-mini-key { fill: none; stroke: color-mix(in srgb, var(--fg) 30%, transparent); stroke-width: 0.8; }
+.lwb-mini-key.is-on { fill: #d58cf0; stroke: #d58cf0; }
+.lwb-mini-key.is-variant { fill: #b8ec6b; stroke: #b8ec6b; }
+.lwb-emily-cell { min-height: 1.6em; line-height: 1.1; overflow-wrap: anywhere; }
+.lwb-emily-cell.is-symbol { font-size: 1.25em; }
+.lwb-emily-cell.is-key { font-size: 0.72em; color: #e0706a; }
+.lwb-emily-cell.is-command { font-size: 0.72em; color: var(--links); }

@@ -1,0 +1,50 @@
+__pycache__/
+*.pyc
+.venv/
+test/.runtime/
+venv/
+models/
+*.onnx
+*.bin
+*.patch
+userdata/
+webview_data/
+.cache/
+# Local compatibility junction; canonical application source is falcodist/.
+/dist/
+# Historical reports belong in ignored .cache, not in the test catalog.
+test/**/test-results.txt
+desktop.ini
+temp_*
+*.log
+.cursor/
+.vscode/
+.idea/
+.windsurf/
+.zed/
+.claude/
+# Skills
+skill.md
+SKILL.md
+*.swp
+*.swo
+*~
+.env
+.env*
+.env.local
+.env.*.local
+# OS junk
+.DS_Store
+Thumbs.db
+# Playwright CLI output (may contain credentials)
+.playwright-cli/
+later.md
+.playwright-mcp/
+launcher/
+*.exe
+source.txt
+sync_dist.ps1
+devtool.py
+
+
+

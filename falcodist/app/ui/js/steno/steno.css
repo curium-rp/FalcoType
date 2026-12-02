@@ -1,0 +1,84 @@
+/* Optional standalone defaults. Hosts may supply their own theme and layout. */
+:root { --steno-off: #e9edf1; --steno-line: #697787; --steno-label: #263544;
+  --steno-on: #496b94; --steno-label-on: white; --steno-wrong: #be3434; --steno-missing: #65768a;
+  --ruby-wrong: var(--steno-wrong); }
+.steno-board { display: flex; flex-direction: column; align-items: center; gap: 8px; }
+.steno-diagram-svg { display: block; max-width: 100%; height: auto; }
+.steno-key { fill: var(--steno-off); stroke: var(--steno-line); stroke-width: 1; }
+.steno-key-label { fill: var(--steno-label); font: 9px system-ui, sans-serif; }
+.steno-key-sub { fill: var(--steno-label); font: 5px system-ui, sans-serif; }
+.steno-key.is-on, .steno-key.is-correct { fill: var(--steno-on); stroke: var(--steno-on); }
+.steno-key-label.is-on, .steno-key-label.is-correct { fill: var(--steno-label-on); }
+.steno-key.is-expected {
+  fill: transparent; stroke: var(--steno-missing); stroke-dasharray: 2.5 2; stroke-width: 1.5; }
+.steno-key.is-wrong, .steno-key.is-half-wrong { fill: var(--steno-wrong); stroke: var(--steno-wrong); }
+.steno-key-label.is-wrong, .steno-key-label.is-half-wrong { fill: white; }
+.steno-key.is-half-wrong,
+.is-partial-miss .is-extra, .is-partial-miss .steno-text-wrong { opacity: .6; }
+.steno-stroke-text, .paper-tape-outline { font-family: ui-monospace, monospace; white-space: pre; }
+.steno-text-wrong, .is-extra, .is-atomic-miss { color: var(--steno-wrong); font-weight: bold; }
+.is-missed { color: var(--steno-missing); text-decoration: underline dashed; }
+.steno-text-sep { padding: 0 8px; }
+.steno-alt-pill { display: inline-flex; white-space: pre; margin: 4px; padding: 4px 10px; cursor: pointer; }
+.steno-alt-vowel { color: color-mix(in srgb, currentColor 55%, var(--steno-on)); }
+.steno-alt-sep { margin: 0; opacity: .5; }
+.steno-alt-or { display: none; }
+.steno-alt-pill.is-current { cursor: default; font-weight: bold; }
+.steno-alt-stroke.is-typed { opacity: .4; }
+.steno-alt-group { display: flex; flex-wrap: wrap; justify-content: center; align-items: center; width: 100%; }
+.steno-alt-part { font-style: italic; opacity: .75; }
+.paper-tape-line { display: flex; align-items: baseline; gap: 14px; }
+.paper-tape-word { overflow-wrap: anywhere; }
+.paper-tape-line.is-undone { text-decoration: line-through; opacity: .5; }
+.paper-tape-line.is-undo { opacity: .65; }
+.ruby-stroke { display: inline-flex; }
+.hidden, [hidden] { display: none !important; }
+
+/* QWERTY physical keyboard: the same theme tokens as the steno diagram. */
+.qwerty-keyboard-svg { display: block; max-width: 100%; height: auto; }
+.qwerty-key-group {
+  --qwerty-fill: var(--steno-off, #e9edf1);
+  --qwerty-line: var(--steno-line, #697787);
+  --qwerty-label: var(--steno-label, #263544);
+}
+.qwerty-key-bg {
+  fill: var(--qwerty-fill); stroke: var(--qwerty-line); stroke-width: 1;
+  stroke-linejoin: round;
+}
+.qwerty-steno-label, .qwerty-phys-label, .qwerty-mod-label {
+  fill: var(--qwerty-label); font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  user-select: none; pointer-events: none;
+}
+.qwerty-steno-label { font-size: 15px; font-weight: 700; }
+.qwerty-phys-label { font-size: 7px; opacity: .4; }
+.qwerty-mod-label { font-size: 9px; }
+.qwerty-letter-label { font-size: 13px; }
+.qwerty-key-group.has-steno { --qwerty-line: color-mix(in srgb, var(--steno-label, #263544) 65%, transparent); }
+.qwerty-key-group.has-steno .qwerty-key-bg { stroke-width: 1.5; }
+.qwerty-key-group.is-unused { opacity: .5; }
+.qwerty-hand-divider {
+  stroke: var(--steno-label, #263544); stroke-opacity: .7; stroke-width: 1.5;
+  stroke-linecap: round; stroke-linejoin: round; pointer-events: none;
+}
+.qwerty-keyboard-svg[data-interactive="true"] .has-steno { cursor: pointer; }
+.qwerty-keyboard-svg[data-interactive="true"] .has-steno:hover .qwerty-key-bg { stroke-width: 2; }
+.qwerty-key-group.is-alt-num .qwerty-key-bg { stroke-dasharray: 4 2; }
+.qwerty-key-group.is-disabled .qwerty-key-bg { opacity: .25; stroke-dasharray: 3 2; }
+.qwerty-key-group.is-disabled text { opacity: .25; }
+.qwerty-key-group.is-pressed, .qwerty-key-group.is-correct {
+  --qwerty-fill: var(--steno-on, #496b94);
+  --qwerty-line: var(--steno-on, #496b94);
+  --qwerty-label: var(--steno-label-on, white);
+}
+.qwerty-key-group.is-expected {
+  --qwerty-fill: color-mix(in srgb, var(--steno-off, #e9edf1) 45%, transparent);
+  --qwerty-line: var(--steno-missing, var(--steno-label, #65768a));
+  --qwerty-label: var(--steno-missing, var(--steno-label, #65768a));
+}
+.qwerty-key-group.is-expected .qwerty-key-bg { stroke-dasharray: 2.5 2; stroke-width: 1.5; }
+.qwerty-key-group.is-wrong, .qwerty-key-group.is-half-wrong {
+  --qwerty-fill: var(--steno-wrong, var(--practice-bad, #be3434));
+  --qwerty-line: var(--steno-wrong, var(--practice-bad, #be3434));
+  --qwerty-label: white;
+}
+.qwerty-key-group.is-half-wrong .qwerty-key-bg { opacity: .6; }

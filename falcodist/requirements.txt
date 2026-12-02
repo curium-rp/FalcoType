@@ -1,0 +1,24 @@
+## --- Core Framework & Servers ---##
+fastapi
+uvicorn
+python-multipart
+pywebview
+
+## --- Audio Processing ---##
+kokoro-onnx
+huggingface_hub
+numpy
+soundfile
+
+## --- Text Processing & Utilities ---##
+requests
+pydantic
+num2words
+
+pyserial
+websockets
+pynacl
+
+## --- text processing for extension of EPUB server ---##
+selectolax
+PyMuPDF
