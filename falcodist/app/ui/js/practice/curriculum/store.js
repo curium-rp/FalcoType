@@ -2,6 +2,7 @@ import { state } from "../../core/state.js";
 import { fetchJSON } from "../../core/api.js";
 import { showToast } from "../../core/ui.js";
 import { followGroupRename, followLessonRename } from "../lesson-nav.js";
+import { clearLapwingBookReturn } from "../../shell/lapwing-book-view.js";
 
 export const STATUSES = ["in_list", "plan", "finished"];
 export const STATUS_LABEL = {
@@ -97,7 +98,8 @@ export function closeCurriculumModal() {
   document.getElementById("curriculumModal")?.classList.add("hidden");
 }
 
-export function openLesson(group, lesson, closeModal) {
+export function openLesson(group, lesson, closeModal, { fromBook = false } = {}) {
+  if (!fromBook) clearLapwingBookReturn();
   if (closeModal) closeCurriculumModal();
   document.dispatchEvent(
     new CustomEvent("practice-apply-lesson", { detail: { group, lesson } }),

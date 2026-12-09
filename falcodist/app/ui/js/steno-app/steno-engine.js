@@ -159,6 +159,13 @@ let keyboardInputContext = null;
 let resultInputOwner = null;
 let bookTypingPolicy = null;
 let practiceTypingPolicy = null;
+let focusNoticeGate = null;
+// Focus notice gate: while the typing surface is blurred out of focus,
+// the first key or stroke restores focus without emitting any steno input.
+export function registerFocusNoticeGate(gate) {
+  focusNoticeGate = gate;
+  return () => { if (focusNoticeGate === gate) focusNoticeGate = null; };
+}
 // Book owns its typing route; protocol configuration remains shared with Practice.
 export function registerBookTypingPolicy(read) {
   bookTypingPolicy = read;
@@ -184,16 +191,19 @@ let initialization = null;
 
 function shouldInterceptKeyboard(e) {
   if (engineMode !== "keyboard") return false;
-  if (!resultInputContext() && document.activeElement?.id === "bookPracticeInput" && bookTypingPolicy?.() === "qwerty") return false;
-  if (!resultInputContext() && practiceText()) return false;
-  if ((e.ctrlKey || e.metaKey) && !e.shiftKey && e.key.toLowerCase() === "r") return false;
-  // If target is an input/textarea in a modal (e.g. typing in search), don't intercept unless it's practice input or test pad
   const active = document.activeElement;
+  const chordTest = !!active?.classList?.contains?.("chord-test-input");
   const resultContext = resultInputContext();
   const bookCommand = !!resultContext;
+  if (!resultContext && !chordTest && active?.id === "bookPracticeInput" && bookTypingPolicy?.() === "qwerty") return false;
+  if (!resultContext && !chordTest && practiceText()) return false;
+  if (e.ctrlKey || e.metaKey || e.altKey) return false;
+  // If target is an input/textarea in a modal (e.g. typing in search), don't intercept unless it's practice input or test pad
   if (document.body?.classList?.contains?.("book-practice-mode") &&
-      !bookCommand && (active?.id !== "bookPracticeInput" || active.readOnly)) return false;
-  if (active?.closest?.("#paperTapeQuickSettings, #paperTape, #inAppTapeSettings, #dictionarySettings, #keyboardLayoutMenuTrigger, #keyboardLayoutMenuContent, .normal-keyboard-panel, .normal-keyboard-controls")) return false;
+      !bookCommand && !chordTest && (active?.id !== "bookPracticeInput" || active.readOnly)) return false;
+  const palette = document.getElementById("settingsPalette");
+  if (palette && !palette.hidden) return false;
+  if (active?.closest?.("#settingsPalette, #paperTapeQuickSettings, #paperTape, #inAppTapeSettings, #dictionarySettings, #keyboardLayoutMenuTrigger, #keyboardLayoutMenuContent, .normal-keyboard-panel, .normal-keyboard-controls")) return false;
   if (active && (active.tagName === "INPUT" || active.tagName === "TEXTAREA")) {
     const commandField = !!(active.dataset?.bookResultContext && active.dataset.bookResultContext === resultContext);
     const replayControl = bookCommand && active.matches?.("[data-book-progress], [data-book-speed]");
@@ -291,6 +301,7 @@ function flushKeyboardStroke() {
 }
 
 function handleKeyDown(e) {
+  if (focusNoticeGate?.consumeKey?.(e)) return;
   if (!shouldInterceptKeyboard(e)) return;
 
   const stenoKey = keyToSteno(e);
@@ -451,7 +462,9 @@ function machineStroke(source, rawKeys) {
   if (engineMode !== source || !isWindowActive()) return;
   const keys = canonicalKeys(rawKeys, true);
   const outline = formatOutline(keys);
-  if (outline) dispatchStrokeEvent(outline, keys, source);
+  if (!outline) return;
+  if (focusNoticeGate?.consumeStroke?.(source)) return;
+  dispatchStrokeEvent(outline, keys, source);
 }
 
 // --- Gemini PR (serial reader in the backend) ---
@@ -532,7 +545,7 @@ link.register("plover_hid", {
 });
 
 function ploverHidKeys(rawKeys) {
-  if (!isWindowActive()) return;
+  if (!isWindowActive() || focusNoticeGate?.isBlocking?.()) return;
   const keys = canonicalKeys(rawKeys, true);
   if (keys.length) document.dispatchEvent(new CustomEvent("steno-chord-preview", { detail: { keys } }));
 }
@@ -605,7 +618,9 @@ function ploverLifeLink() {
       if (engineMode !== "plover_life" || !isWindowActive()) return;
       const canonical = canonicalKeys(keys, false);
       const outline = formatOutline(canonical);
-      if (outline) dispatchStrokeEvent(outline, canonical, "plover_life");
+      if (!outline) return;
+      if (focusNoticeGate?.consumeStroke?.("plover_life")) return;
+      dispatchStrokeEvent(outline, canonical, "plover_life");
     },
     onStatus: () => emitLinkStatus("plover_life"),
   });
@@ -661,7 +676,11 @@ link.register("plover", {
       const keys = canonicalKeys(data.keys, false);
       const outline = data.outline || formatOutline(keys);
       // Marked raw before the stroke goes out: its listeners ask hasRawStenoStream().
-      if (outline) { ploverStrokes = true; dispatchStrokeEvent(outline, keys, "plover"); }
+      if (outline) {
+        ploverStrokes = true;
+        if (focusNoticeGate?.consumeStroke?.("plover")) return;
+        dispatchStrokeEvent(outline, keys, "plover");
+      }
     }
   },
   lost: () => forgetPloverStrokes(),
@@ -1048,6 +1067,7 @@ async function initializeStenoEngine() {
   });
   document.addEventListener("book-practice-change", () => retireInput());
   document.addEventListener("book-input-policy-change", () => retireInput());
+  document.addEventListener("settings-palette-open", () => retireInput());
 
   // Global polyphonic keyboard listeners
   window.addEventListener("keydown", handleKeyDown, { capture: true });

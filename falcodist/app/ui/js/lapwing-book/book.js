@@ -5,24 +5,57 @@
 // pagetoc theme, redone here). Steno boards and the other pictures are the
 // app's own (diagrams.js), not the book's images.
 import { renderMarkdown } from "./markdown.js";
-import { defineBookDiagrams } from "./diagrams.js";
+import { defineBookDiagrams, diagramsReady } from "./diagrams.js";
+import { drillFileFromAnchor, resolveDrillTarget } from "./drill-target.js";
+import { SETTINGS } from "../core/settings-schema.js";
+
+if ("scrollRestoration" in history) history.scrollRestoration = "manual";
 
 const html = document.documentElement;
-// The one place the book keeps: the page last read, its chapter ("Chapter 9")
-// and how far into it, as a top-level block and the share of it above the
-// reading area's top. Opening that page again returns there; any other page
-// starts at its top (or its heading) and becomes the place. The app reads it
-// for the Library's pinned book (js/shell/lapwing-book-view.js).
-const PLACE_KEY = "lapwing-book-place";
+const THEMES = ["light", "rust", "coal", "navy", "ayu"];
+const BOOK_DEFAULTS = SETTINGS["app.lapwing_book"].defaults;
+const host = () => {
+  try { return window.parent !== window ? window.parent.lapwingBookHost || null : null; }
+  catch { return null; }
+};
+let bookState = { ...BOOK_DEFAULTS };
 
-// lapwing-book.html hides the page (book-loading) until the chapter is in, and
-// keeps the theme's background for the app to paint behind the frame.
-function reveal() {
-  html.classList.remove("book-loading");
+async function loadBookState() {
+  const fromHost = host()?.settings?.();
+  if (fromHost) {
+    bookState = { ...BOOK_DEFAULTS, ...fromHost };
+    return;
+  }
+  try {
+    const response = await fetch("/api/settings");
+    if (response.ok) {
+      const all = await response.json();
+      if (all?.["app.lapwing_book"]) bookState = { ...BOOK_DEFAULTS, ...all["app.lapwing_book"] };
+    }
+  } catch { /* defaults stand */ }
 }
 
-function rememberBackground() {
-  try { localStorage.setItem("lapwing-book-bg", getComputedStyle(html).backgroundColor); } catch { /* private mode */ }
+function saveBookState(patch) {
+  bookState = { ...bookState, ...patch };
+  const fromHost = host();
+  if (fromHost?.saveSettings) return fromHost.saveSettings(patch);
+  return fetch("/api/settings", {
+    method: "PUT",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ "app.lapwing_book": patch }),
+  }).catch(() => {});
+}
+
+function applyThemeClass(choice) {
+  const next = !choice || choice === "auto"
+    ? (matchMedia("(prefers-color-scheme: dark)").matches ? "navy" : "light")
+    : choice;
+  THEMES.forEach((theme) => html.classList.toggle(theme, theme === next));
+}
+
+// lapwing-book.html hides the page (book-loading) until the chapter is in.
+function reveal() {
+  html.classList.remove("book-loading");
 }
 
 const mdLink = (href) => href.replace(/^([^:#?]+)\.md(?=#|$)/, "$1.html");
@@ -194,9 +227,8 @@ function wirePeek({ button, panel, canPeek, onChange }) {
 // room(): whether it can dock now. dock(on): lays the page out with it docked
 // or not. Gives { docked(), toggle(), pin(on), refresh() }: toggle is the
 // button's click (and its key), refresh() re-reads room().
-function wireSidePanel({ button, panel, pinButton, key, what, room = () => true, dock }) {
-  let pinned = false;
-  try { pinned = localStorage.getItem(key) === "pinned"; } catch { pinned = false; }
+function wireSidePanel({ button, panel, pinButton, settingKey, what, room = () => true, dock }) {
+  let pinned = !!bookState[settingKey];
   const docked = () => pinned && room();
   const paint = () => {
     if (docked()) peek.finishOut();
@@ -208,11 +240,8 @@ function wireSidePanel({ button, panel, pinButton, key, what, room = () => true,
   };
   const peek = wirePeek({ button, panel, canPeek: () => !docked(), onChange: paint });
   const store = (on) => {
-    pinned = on;
-    try {
-      if (on) localStorage.setItem(key, "pinned");
-      else localStorage.removeItem(key);
-    } catch { /* private mode */ }
+    pinned = !!on;
+    saveBookState({ [settingKey]: pinned });
   };
   const pin = (on) => {
     store(on);
@@ -251,8 +280,7 @@ function wireSidePanel({ button, panel, pinButton, key, what, room = () => true,
 }
 
 // The chapters: docked, the page moves over for it (mdBook's sidebar-visible).
-// The page's head reads the same key before the first paint.
-const CHAPTERS_KEY = "lapwing-book-chapters";
+// The page's head reads the same setting before the first paint.
 let chapters = null;
 
 function wireChapters() {
@@ -260,7 +288,7 @@ function wireChapters() {
     button: document.getElementById("mdbook-sidebar-toggle"),
     panel: document.getElementById("mdbook-sidebar"),
     pinButton: document.getElementById("lwb-sidebar-pin"),
-    key: CHAPTERS_KEY,
+    settingKey: "chapters_pinned",
     what: "chapters",
     dock: (on) => {
       html.classList.toggle("sidebar-visible", on);
@@ -274,7 +302,6 @@ function wireChapters() {
 // as the page scrolls. A page with one heading has no list. Docked, it has
 // its own column near the right edge; a window without room for a 560px
 // column beside it only peeks.
-const TOC_KEY = "lapwing-book-toc";
 const TOC_ROOM = 860;
 
 // The side panel, once the page has a list.
@@ -339,7 +366,7 @@ function wirePageToc() {
     button,
     panel,
     pinButton: document.getElementById("lwb-toc-pin"),
-    key: TOC_KEY,
+    settingKey: "toc_pinned",
     what: "list",
     room: () => room,
     dock: (on) => wrap.classList.toggle("toc-docked", on),
@@ -364,24 +391,21 @@ function openExternal(url) {
 }
 
 // The app (js/shell/lapwing-book-view.js) owns the drills. It gets the file and
-// where to come back to: this page, the heading the link sits under, a label.
+// where to come back to: this page, the lesson heading (not "Useful links" or
+// "Section practice"), and a label.
 function openDrill(file, link) {
   if (window.parent === window) return;
-  const headings = [...document.querySelectorAll(".content-wrap :is(h1, h2, h3, h4, h5, h6)[id]")];
-  const before = headings.filter((h) => h.compareDocumentPosition(link) & Node.DOCUMENT_POSITION_FOLLOWING);
-  const section = before[before.length - 1];
-  const h1 = headings.find((h) => h.tagName === "H1");
-  const chapter = (h1?.textContent || document.title).split(":")[0].trim();
-  // The label names the main section ("Right hand -v"), not a sub-heading
-  // like "Section practice"; the way back still lands on the nearest heading.
-  const main = before.filter((h) => h.tagName === "H2").pop();
-  const place = main ? main.textContent.trim() : "";
+  const wrap = document.querySelector(".content-wrap");
+  const { section, label } = resolveDrillTarget(wrap, file, link, {
+    fallbackTitle: document.title,
+    baseHref: location.href,
+  });
   window.parent.postMessage({
     type: "lapwing-book-drill",
     file,
     page: pageName() || "",
-    section: section && section !== h1 ? section.id : "",
-    label: place ? `${chapter} · ${place}` : chapter,
+    section,
+    label,
   }, location.origin);
 }
 
@@ -392,28 +416,31 @@ function openDrill(file, link) {
 // small window narrows it. Both are kept across pages, and the page's head
 // applies them before the first paint. After either changes, the line being
 // read stays where it was on screen.
-const ZOOM_KEY = "lapwing-book-zoom";
-const WIDTH_KEY = "lapwing-book-width";
 const ZOOMS = [50, 60, 70, 80, 90, 100, 110, 120, 130, 140, 150, 160, 170, 180, 190, 200];
 const WIDTHS = [560, 650, 750, 850, 960, 1080, 1200, 1400, "full"];
 const READING = Object.freeze({
-  zoom: { key: ZOOM_KEY, list: ZOOMS, normal: 100 },
-  width: { key: WIDTH_KEY, list: WIDTHS, normal: 750 },
+  zoom: { list: ZOOMS, normal: 100 },
+  width: { list: WIDTHS, normal: 750 },
 });
 // One mouse-wheel notch; a touchpad's small deltas add up to it.
 const WHEEL_STEP = 100, WHEEL_IDLE_MS = 250;
 
-function storedChoice({ key, list, normal }) {
-  let value = null;
-  try { value = localStorage.getItem(key); } catch { value = null; }
-  const found = list.find((choice) => String(choice) === value);
+function storedChoice(name) {
+  const { list, normal } = READING[name];
+  const value = bookState[name];
+  const found = list.find((choice) => choice === value || String(choice) === String(value));
   return found === undefined ? normal : found;
+}
+
+// Fixed reference line below the menu bar (independent of bar auto-hide/animation).
+function anchorTop() {
+  return parseFloat(getComputedStyle(html).getPropertyValue("--menu-bar-height")) || 50;
 }
 
 // The top-level block at the top of the reading area, and how far into it.
 function readingAnchor() {
   if (window.scrollY <= 0) return null;
-  const top = document.getElementById("mdbook-menu-bar").getBoundingClientRect().bottom;
+  const top = anchorTop();
   const block = [...document.querySelector(".content-wrap").children].find((el) => el.getBoundingClientRect().bottom > top);
   if (!block) return null;
   const rect = block.getBoundingClientRect();
@@ -429,7 +456,7 @@ function keepAnchor(anchor) {
 function wireReading() {
   const values = { zoom: document.getElementById("lwb-zoom-value"), width: document.getElementById("lwb-width-value") };
   const steps = [...document.querySelectorAll(".lwb-reading-step")];
-  const now = { zoom: storedChoice(READING.zoom), width: storedChoice(READING.width) };
+  const now = { zoom: storedChoice("zoom"), width: storedChoice("width") };
   const show = () => {
     html.style.setProperty("--lwb-zoom", String(now.zoom / 100));
     html.style.setProperty("--lwb-column", now.width === "full" ? "100vw" : `${now.width}px`);
@@ -445,14 +472,12 @@ function wireReading() {
     const names = Object.keys(changes).filter((name) => changes[name] !== now[name]);
     if (!names.length) return;
     const anchor = readingAnchor();
+    const patch = {};
     for (const name of names) {
-      const { key, normal } = READING[name];
       now[name] = changes[name];
-      try {
-        if (now[name] === normal) localStorage.removeItem(key);
-        else localStorage.setItem(key, String(now[name]));
-      } catch { /* private mode */ }
+      patch[name] = now[name];
     }
+    saveBookState(patch);
     show();
     keepAnchor(anchor);
   };
@@ -493,32 +518,119 @@ function wireReading() {
   show();
 }
 
-function storedPlace() {
-  try { return JSON.parse(localStorage.getItem(PLACE_KEY) || "null"); } catch { return null; }
+const isFrameVisible = () => {
+  const h = host();
+  if (h?.isOpen && !h.isOpen()) return false;
+  try {
+    if (window.frameElement && !window.frameElement.getClientRects().length) return false;
+  } catch { /* cross-origin */ }
+  return window.innerHeight > 0 && document.documentElement.clientHeight > 0;
+};
+
+function scrollPercent() {
+  const max = Math.max(0, document.documentElement.scrollHeight - window.innerHeight);
+  if (max <= 0) return 0;
+  return Math.max(0, Math.min(100, Math.round((window.scrollY / max) * 10000) / 100));
 }
 
 function returnToPlace(place) {
-  const block = document.querySelector(".content-wrap").children[place.block];
-  if (!block) return;
-  const top = document.getElementById("mdbook-menu-bar").getBoundingClientRect().bottom;
-  const rect = block.getBoundingClientRect();
-  window.scrollBy(0, rect.top + (Number(place.part) || 0) * rect.height - top);
+  if (!isFrameVisible()) return;
+  const percent = Math.max(0, Math.min(100, Number(place?.percent) || 0));
+  if (percent <= 0) {
+    window.scrollTo(0, 0);
+    return;
+  }
+  const max = Math.max(0, document.documentElement.scrollHeight - window.innerHeight);
+  window.scrollTo(0, (percent / 100) * max);
 }
 
 function keepPlace(page, label) {
-  const blocks = document.querySelector(".content-wrap").children;
+  let restoring = false;
+  let restoreToken = 0;
+  let lastSaved = {
+    page: bookState.page,
+    label: bookState.label,
+    percent: bookState.percent,
+  };
   const save = () => {
-    const anchor = readingAnchor();
-    const place = { page, label, block: anchor ? [...blocks].indexOf(anchor.block) : 0, part: anchor ? Math.round(anchor.part * 1e4) / 1e4 : 0 };
-    try { localStorage.setItem(PLACE_KEY, JSON.stringify(place)); } catch { /* private mode */ }
+    if (!isFrameVisible() || restoring) return Promise.resolve();
+    const percent = scrollPercent();
+    if (
+      lastSaved.page === page
+      && lastSaved.label === label
+      && lastSaved.percent === percent
+    ) {
+      return Promise.resolve();
+    }
+    lastSaved = { page, label, percent };
+    return saveBookState({ page, label, percent });
   };
   let timer = 0;
-  window.addEventListener("scroll", () => {
+  const flush = () => {
     clearTimeout(timer);
-    timer = setTimeout(save, 300);
+    timer = 0;
+    return save();
+  };
+  const restore = () => {
+    const latest = host()?.settings?.();
+    if (latest) bookState = { ...BOOK_DEFAULTS, ...latest };
+    clearTimeout(timer);
+    timer = 0;
+    if (bookState.page !== page) return;
+    const token = ++restoreToken;
+    restoring = true;
+    const apply = () => {
+      if (token !== restoreToken) return;
+      returnToPlace(bookState);
+    };
+    apply();
+    requestAnimationFrame(() => {
+      apply();
+      requestAnimationFrame(() => {
+        if (token !== restoreToken) return;
+        apply();
+        lastSaved = { page, label, percent: scrollPercent() };
+        restoring = false;
+      });
+    });
+  };
+  window.addEventListener("scroll", () => {
+    if (!isFrameVisible() || restoring) {
+      clearTimeout(timer);
+      timer = 0;
+      return;
+    }
+    clearTimeout(timer);
+    timer = setTimeout(() => { timer = 0; save(); }, 300);
   }, { passive: true });
-  window.addEventListener("pagehide", () => { clearTimeout(timer); save(); });
-  save();
+  host()?.registerFlush?.(flush);
+  host()?.registerRestore?.(restore);
+  window.addEventListener("pagehide", () => {
+    flush();
+    host()?.registerFlush?.(null);
+    host()?.registerRestore?.(null);
+  });
+  window.addEventListener("message", (event) => {
+    if (event.origin !== location.origin || event.data?.type !== "lapwing-book-jump") return;
+    const hash = String(event.data.hash || "");
+    if (!hash.startsWith("#")) return;
+    const id = decodeURIComponent(hash.slice(1));
+    const target = document.getElementById(id);
+    if (!target) return;
+    if (location.hash !== hash) {
+      try { history.replaceState(null, "", hash); } catch { /* ignore */ }
+    }
+    const token = ++restoreToken;
+    restoring = true;
+    target.scrollIntoView();
+    requestAnimationFrame(() => {
+      if (token !== restoreToken) return;
+      target.scrollIntoView();
+      restoring = false;
+      flush();
+    });
+  });
+  if (bookState.page !== page || bookState.label !== label || location.hash) save();
 }
 
 // A bar button's popup (themes, zoom and width): picks inside keep it open,
@@ -682,24 +794,18 @@ function wireChrome(nav) {
 
   // Themes.
   const popup = document.getElementById("mdbook-theme-list");
-  const themes = ["light", "rust", "coal", "navy", "ayu"];
-  const stored = () => { try { return localStorage.getItem("mdbook-theme"); } catch { return null; } };
   const markSelected = () => {
-    const chosen = stored();
+    const chosen = bookState.theme || "auto";
     popup.querySelectorAll(".theme").forEach((button) => {
       const id = button.id.replace("mdbook-theme-", "");
-      button.classList.toggle("theme-selected", chosen ? id === chosen : id === "default_theme");
+      const value = id === "default_theme" ? "auto" : id;
+      button.classList.toggle("theme-selected", value === chosen);
     });
   };
   const setTheme = (name) => {
-    const auto = name === "default_theme";
-    const next = auto ? (matchMedia("(prefers-color-scheme: dark)").matches ? "navy" : "light") : name;
-    try {
-      if (auto) localStorage.removeItem("mdbook-theme");
-      else localStorage.setItem("mdbook-theme", name);
-    } catch { /* private mode */ }
-    themes.forEach((theme) => html.classList.toggle(theme, theme === next));
-    rememberBackground();
+    const stored = name === "default_theme" ? "auto" : name;
+    applyThemeClass(stored);
+    saveBookState({ theme: stored });
     markSelected();
   };
   popover(document.getElementById("mdbook-theme-toggle"), popup, markSelected);
@@ -737,13 +843,13 @@ function wireChrome(nav) {
   document.addEventListener("click", (event) => {
     const a = event.target.closest("a[href]");
     if (!a || event.defaultPrevented) return;
-    const url = new URL(a.getAttribute("href"), location.href);
-    const drill = url.origin === location.origin && url.pathname.match(/\/practice\/([^/]+\.txt)$/);
-    if (drill) {
+    const drillFile = drillFileFromAnchor(a);
+    if (drillFile) {
       event.preventDefault();
-      openDrill(decodeURIComponent(drill[1]), a);
+      openDrill(drillFile, a);
       return;
     }
+    const url = new URL(a.getAttribute("href"), location.href);
     if (url.origin !== location.origin && /^(https?|mailto):$/.test(url.protocol)) {
       event.preventDefault();
       openExternal(url.href);
@@ -770,6 +876,8 @@ async function main() {
     return;
   }
 
+  await loadBookState();
+  applyThemeClass(bookState.theme);
   const name = pageName();
   const current = name ? summary.find((item) => item.page === name) : summary.find((item) => item.page);
   const mdFile = current ? current.md : name.replace(/\.html$/, ".md");
@@ -787,7 +895,7 @@ async function main() {
     return;
   }
 
-  defineBookDiagrams();
+  const boardPromise = defineBookDiagrams();
   const { html: content, headings } = renderMarkdown(source, { link: mdLink });
   const wrap = document.querySelector(".content-wrap");
   wrap.innerHTML = content;
@@ -799,10 +907,9 @@ async function main() {
 
   wirePageToc();
   // Still hidden (book-loading) but laid out: the page opens at its place.
-  await document.fonts.ready;
-  const place = storedPlace();
+  await Promise.all([document.fonts.ready, diagramsReady(wrap, boardPromise)]);
   if (location.hash) document.getElementById(decodeURIComponent(location.hash.slice(1)))?.scrollIntoView();
-  else if (place?.page === page) returnToPlace(place);
+  else if (bookState.page === page) returnToPlace(bookState);
   keepPlace(page, h1 ? h1.text.split(":")[0].trim() : "");
   reveal();
 }

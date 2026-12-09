@@ -386,6 +386,7 @@ function wireTapeControls() {
         event.preventDefault(); event.stopImmediatePropagation(); closeTapeQuickSettings(true);
     }, true);
     window.addEventListener("resize", () => { paintTape(); });
+    document.addEventListener("settings-palette-open", () => closeTapeQuickSettings());
     // Some practice routes hide the tape directly rather than calling paintTape().
     const panel = document.getElementById("paperTape");
     if (panel) new MutationObserver(() => {

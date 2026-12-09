@@ -261,7 +261,11 @@ export function initPractice() {
     });
     // Only a live English text run in Practice types text (QWERTY, or Plover's own in
     // simple steno); Reader, Book and the chord tester keep steno.
-    registerPracticeTypingPolicy(() => !state.bookPractice && englishLive() && document.body.classList.contains("practice-mode") ? englishText.kind : null);
+    registerPracticeTypingPolicy(() => {
+        const modal = document.getElementById("layoutSettingsModal");
+        if (modal && !modal.classList.contains("hidden")) return null;
+        return !state.bookPractice && englishLive() && document.body.classList.contains("practice-mode") ? englishText.kind : null;
+    });
     initPracticeKeyboard();
     setEnglishEngines(new EnglishTextRun({ input: document.getElementById("practiceInput"), result: document.getElementById("englishResult"),
         continueButton: document.getElementById("englishResultContinue"),

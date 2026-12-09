@@ -34,14 +34,14 @@ export async function searchRoutes(search) {
     if (!hasDirect && [...goal].some(character => !/[\p{L}\p{Nd}\s]/u.test(character) && !resolver.writable.has(character) && !recordsFor(character).length)) return;
     const punctuation = /[\p{P}\p{S}]+$/u.exec(goal)?.[0] || "";
     const core = punctuation ? goal.slice(0, -punctuation.length) : goal;
-    // A word stands on its own when nothing before its first letters joins it
-    // to earlier text. {^it} is the ending "-it" and {&i} a spelled letter, not
-    // the word "It"; a case command in front never makes them one.
+    // A word stands on its own when nothing attaches it on either side. {^it} is
+    // the ending "-it", {pre^} a prefix and {&i} a spelled letter, not a standalone
+    // word root; a case command in front or an ending after never makes them one.
     const standsAlone = record => {
         for (const op of record.entry.ops) {
             if (op.type === "attach") return false;
             // A glued number ({&0}, a number stroke) is still a root: 80 + {^s}.
-            if (op.type === "text" && /\S/u.test(op.text)) return !op.left && !(op.glue && /\p{L}/u.test(op.text));
+            if (op.type === "text" && /\S/u.test(op.text)) return !op.left && !op.right && !(op.glue && /\p{L}/u.test(op.text));
         }
         return false;
     };
@@ -160,62 +160,87 @@ export async function searchRoutes(search) {
     // From the effective commands, so an override removing one removes its routes.
     const joins = resolver.commands.filter(row => forWords(row) && row.entry.ops.length === 1 && row.entry.ops[0].type === "attach").slice(0, 2);
     const retroJoins = resolver.commands.filter(row => forWords(row) && row.entry.ops.length === 1 && row.entry.ops[0].type === "retro_space" && !row.entry.ops[0].insert).slice(0, 2);
-    const chain = async (letters, isPrefix) => {
+    const chain = async (letters, isPrefix, allowJoin = false) => {
         const word = letters.join("").toLowerCase(), budget = Math.min(limits.evaluations, run.evaluations + 512), keep = 3, keepOff = 2;
         const isEnding = row => row.entry.ops.length === 1 && row.entry.ops[0].type === "text" && row.entry.ops[0].suffix;
+        // Prefer lower-case dictionary entries over capitalized proper nouns so
+        // a proper noun (#TKPWOR "Gore") never crowds out the plain root (TKPWOR).
+        const lowerFirst = rows => [...rows.filter(row => row.entry.text === row.entry.text.toLowerCase()),
+            ...rows.filter(row => row.entry.text !== row.entry.text.toLowerCase())];
         // A whole word joined on right after the root, then its own endings: bed +
         // SP + stave + {^s} for "bedstaves", which no entry or two-word join writes
-        // ("staves" is no entry). Two words and nothing after them are the joins'
-        // own search below (with its capital rules), so a joined word must take an
-        // ending here. Both words are letters only, as the book spells them: no
-        // respelled root or joined word, no number (42 is #-FR/#-B, glued), and no
-        // join after an ending (arch + {^i} + SP + bald is no split of ARCHIBALD).
-        // Otherwise an ending's spelling rule makes a split up: "cyanochroic" is
-        // cyano + chroic, never cyan + ochre + {^oic} (ochr-oic). The join and its
-        // word count as two pieces, so a route with no join (sunflower + s) comes
-        // first. A retro join ends on the command, so no ending folds into it.
+        // ("staves" is no entry). Only tried after simpler two-word joins (cat + SP + dogs)
+        // found nothing, so a 4-piece joined chain never blocks a 3-piece two-word join.
+        // Both words are letters only, as the book spells them: no respelled root or
+        // joined word, no number (42 is #-FR/#-B, glued), and no join after an ending
+        // (arch + {^i} + SP + bald is no split of ARCHIBALD). Otherwise an ending's
+        // spelling rule makes a split up: "cyanochroic" is cyano + chroic, never
+        // cyan + ochre + {^oic} (ochr-oic). The join and its word count as two pieces,
+        // so a route with no join (sunflower + s) comes first. A retro join ends on
+        // the command, so no ending folds into it.
         const lettered = row => /^\p{L}+$/u.test(row.entry.text.normalize("NFC"));
-        const joined = (part, steps) => (resolver.lexemes.get(part) || []).filter(row => standsAlone(row) && lettered(row)).slice(0, 2)
+        const joined = (part, steps) => lowerFirst((resolver.lexemes.get(part) || []).filter(row => standsAlone(row) && lettered(row))).slice(0, 2)
             .flatMap(row => [...joins.map(join => ({ steps: [...join.steps, ...row.steps], foldable: true })),
                 ...retroJoins.map(join => ({ steps: [...row.steps, ...join.steps], foldable: false }))])
             .slice(0, 4).map(piece => ({ ...piece, steps: [...steps, ...piece.steps], respelled: 0, joins: 1, open: true }));
         // Partial routes by the letter where the next piece starts. joinable: the
         // last piece is a lettered root as spelled; open: a joined word with no ending
         // yet; off: written letters past the book's that an ending must still rewrite.
-        // Each letter keeps the fewest-stroke few of both kinds apart, so neither
-        // crowds out the other: written as the book spells it (TAEZ/KWREL, "teasel",
-        // stays though TAEZ/-S, "teases", is shorter), and a letter or two off for an
-        // ending to rewrite (TEFL, "telephone", for telephon + ist + s).
-        const states = new Map([[0, [{ steps: [], rooted: false, pieces: 0, respelled: 0, foldable: false, joinable: false, open: false, off: 0 }]]]), finished = [];
+        // Rank routes that already match up to `at` (`same >= at`), lower-case text,
+        // smaller `off`, then fewer strokes; keep distinct `(rooted, text)` first so
+        // aliases or proper nouns (TKEUS/TKPWOR + TKEUS/#TKPWOR) never evict another
+        // split (TKEUS/TKPWORPBLG for "disgorging").
+        const states = new Map([[0, [{ steps: [], rooted: false, pieces: 0, respelled: 0, foldable: false, joinable: false, open: false, off: 0, same: 0, cased: false, text: "" }]]]), finished = [];
         const add = (at, state) => {
             const rows = states.get(at) || [];
             if (rows.some(row => row.steps.join("/") === state.steps.join("/"))) return;
-            rows.push(state); rows.sort((a, b) => a.steps.length - b.steps.length);
-            states.set(at, [...rows.filter(row => !row.off).slice(0, keep), ...rows.filter(row => row.off).slice(0, keepOff)]);
+            rows.push(state);
+            rows.sort((a, b) => Number(a.same < at) - Number(b.same < at) || Number(a.cased) - Number(b.cased) ||
+                a.off - b.off || a.steps.length - b.steps.length);
+            const pick = (list, limit) => {
+                const distinct = [], dupes = [], seenText = new Set();
+                for (const row of list) {
+                    const key = `${Number(row.rooted)}|${row.text}`;
+                    if (!seenText.has(key)) { seenText.add(key); distinct.push(row); }
+                    else dupes.push(row);
+                }
+                return [...distinct, ...dupes].slice(0, limit);
+            };
+            states.set(at, [...pick(rows.filter(row => !row.off), keep), ...pick(rows.filter(row => row.off), keepOff)]);
         };
         // Where the written letters leave off. An ending may still rewrite the last
         // two (make + ing), so a route that far off stays open, at both places.
+        const targetChars = helperCharacters(core.normalize("NFC"));
         const reach = steps => {
             const result = evaluate(steps);
             if (!result.supported) return null;
-            const out = canonical(result.text, whitespace).trimStart().toLowerCase();
+            const raw = canonical(result.text, whitespace).trimStart(), out = raw.toLowerCase();
             let same = 0; while (same < out.length && out[same] === word[same]) same++;
-            return out.length - same > 2 ? null : { same, written: out.length, done: same === word.length && out.length === word.length };
+            if (out.length - same > 2) return null;
+            const rawChars = helperCharacters(raw), outChars = helperCharacters(out);
+            // Ignore expected uppercase (e.g. index 0 under context.case_next === "cap");
+            // flag unexpected uppercase such as a proper-noun root inside a lowercase word.
+            const cased = rawChars.some((ch, i) => ch !== outChars[i] && !(targetChars[i] && ch === ch.toUpperCase() && targetChars[i] === targetChars[i].toUpperCase()));
+            return { same, written: out.length, done: same === word.length && out.length === word.length, cased, text: out };
         };
         scan: for (let at = 0; at < word.length; at++) for (const state of states.get(at) || []) {
             for (let length = 1; length <= Math.min(12, word.length - at); length++) {
                 if (run.evaluations >= budget || run.routes >= seedRoutes) break scan;
                 const part = word.slice(at, at + length);
                 // The word's own letters first; a respelled root (make for "mak") counts.
+                // Prefixes match exact letters (they never respell); roots check stemVariants
+                // and cap per variant so aliases of one form never cut off respelled stems.
                 // Once rooted: an ending, which may fold into a stroke that writes
-                // the word, or another word through a join.
+                // the word, or (in the fallback pass) another word through a join.
                 const pieces = state.rooted ? (resolver.lexemes.get(part) || []).filter(isEnding).slice(0, 4).flatMap(row => [
                     { steps: [...state.steps, ...row.steps], respelled: 0, foldable: true },
                     ...(state.foldable ? [{ steps: folded(state.steps, row), respelled: 0, foldable: true, fold: true }] : [])]) :
-                    [...stemVariants(part)].flatMap(form => (resolver.lexemes.get(form) || []).filter(row => isPrefix(row) || standsAlone(row))
-                        .map(row => ({ steps: [...state.steps, ...row.steps], respelled: Number(form !== part), foldable: !isPrefix(row), root: !isPrefix(row),
-                            joinable: !isPrefix(row) && form === part && lettered(row) }))).slice(0, 4);
-                if (state.joinable) pieces.push(...joined(part, state.steps));
+                    [...(resolver.lexemes.get(part) || []).filter(isPrefix).slice(0, 2)
+                        .map(row => ({ steps: [...state.steps, ...row.steps], respelled: 0, foldable: false, root: false, joinable: false })),
+                    ...[...stemVariants(part)].flatMap(form => lowerFirst((resolver.lexemes.get(form) || []).filter(standsAlone)).slice(0, 2)
+                        .map(row => ({ steps: [...state.steps, ...row.steps], respelled: Number(form !== part), foldable: true, root: true,
+                            joinable: form === part && lettered(row) })))];
+                if (allowJoin && state.joinable) pieces.push(...joined(part, state.steps));
                 for (const { steps, respelled, foldable, fold = false, root = false, joins = 0, joinable = false, open = false } of pieces) {
                     if (!steps || steps.length > limits.steps) continue;
                     const place = reach(steps);
@@ -225,12 +250,13 @@ export async function searchRoutes(search) {
                     if (place.done && rooted && !open) finished.push({ steps, fold, ...counts });
                     else {
                         const off = place.written - place.same;
-                        for (const next of new Set([place.same, place.written])) if (next > at && next < word.length) add(next, { steps, rooted, foldable, joinable, open, off, ...counts });
+                        for (const next of new Set([place.same, place.written])) if (next > at && next < word.length)
+                            add(next, { steps, rooted, foldable, joinable, open, off, same: place.same, cased: place.cased, text: place.text, ...counts });
                         // Written exactly, an ending may still take the last letter back:
                         // out + rage + {^ed} is "outraged", its ed over rage's e, so after
                         // "outrage" the ending starts at the e. Only an ending goes there.
                         const back = place.same - 1;
-                        if (rooted && !off && back > at) add(back, { steps, rooted, foldable, joinable: false, open, off, ...counts });
+                        if (rooted && !off && back > at) add(back, { steps, rooted, foldable, joinable: false, open, off, same: place.same, cased: place.cased, text: place.text, ...counts });
                     }
                     if (shouldYield()) await yieldSearch();
                 }
@@ -368,16 +394,16 @@ export async function searchRoutes(search) {
         }
         // Prefixes, one whole word, then any number of endings: un + helpful + ness,
         // draught + s + man + ship when the dictionary has no "draughtsman". Scanned
-        // left to right, keeping the shortest few partial routes at each letter. The
-        // formatter writes every step, so a spelling change (happy + ness) is checked.
-        // Like every word route, a verified chain ends the search.
-        if (!worded()) await chain(letters, isPrefix);
+        // left to right without join commands first so a 4-piece joined chain never
+        // blocks a cleaner 3-piece two-word join (cat + SP + dogs) below.
+        if (!worded()) await chain(letters, isPrefix, false);
         // A word with no lexical route may still be two dictionary words
         // joined by a suppress-space command (letter {^^} press, or
-        // letter press {*!}). Try every two-part split before spelling;
-        // joins come from the effective commands and forward verification
-        // decides, so an override removing a word or command removes the
-        // route. Case prefixes (KPA*) and punctuation tails apply as above.
+        // letter press {*!}). Try every two-part split before joined-word
+        // chains or spelling; joins come from the effective commands and
+        // forward verification decides, so an override removing a word or
+        // command removes the route. Case prefixes (KPA*) and punctuation
+        // tails apply as above.
         if (!/\s/u.test(core) && !worded()) {
             // Each part is a whole word in the target's case ("Re" never stands in for
             // "re"). Only the first part of a capital word may be its lower-case entry:
@@ -423,6 +449,9 @@ export async function searchRoutes(search) {
                 }
             }
         }
+        // Only when neither a non-joined chain nor a two-word join worked: a joined
+        // word followed by endings (bed + SP + stave + {^s} for "bedstaves").
+        if (!/\s/u.test(core) && !worded()) await chain(letters, isPrefix, true);
     }
     // An observed formatting command may interrupt a productive word path.
     // Try the actual remaining suffix before a broad graph can discover a

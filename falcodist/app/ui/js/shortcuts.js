@@ -10,6 +10,16 @@ import { closeCurriculumModal, toggleCurriculumModal } from "./practice/curricul
 import { restartCurrentLesson, canResetCurrentLesson } from "./practice/lesson-nav.js";
 import { closePracticeBars } from "./practice/practice-bars.js";
 import { isMistakeDrillActive, returnFromMistakeDrill } from "./practice/practice.js";
+import { isSettingsPaletteOpen, openSettingsPalette, toggleSettingsPalette } from "./settings/command-palette.js";
+
+function isTypingRunActive() {
+  if (document.body.classList.contains("book-practice-mode")) {
+    const barTyping = !!document.getElementById("bookPracticeBars")?.classList.contains("is-typing");
+    const runTicking = !!document.getElementById("bookPracticeInput")?.bookTypingController?.runActive;
+    return barTyping || runTicking;
+  }
+  return !!document.getElementById("practiceBars")?.classList.contains("is-typing");
+}
 
 function overlayOpen(extra = "") {
   const overlays = document.querySelectorAll(`[role="dialog"]:not([aria-hidden="true"]), [role="menu"]:not([aria-hidden="true"]), .voice-settings-drawer.open, #curriculumModal, #tocModal, #customLessonPage, #modelManagerModal, #settingHelpPopup${extra}`);
@@ -95,7 +105,37 @@ export function initShortcuts({ closeSidebarMiniPopups }) {
     }
   }, { passive: false });
 
+  document.addEventListener("settings-palette-open", () => {
+    if (typeof closePracticeBars === "function") closePracticeBars();
+    document.dispatchEvent(new CustomEvent("book-bars-close"));
+    closeSidebarMiniPopups();
+  });
+
   window.addEventListener("keydown", (e) => {
+    // Ctrl+Shift+P / Cmd+Shift+P: Toggle Settings Search Palette anytime.
+    if ((e.ctrlKey || e.metaKey) && e.shiftKey && !e.altKey && e.key.toLowerCase() === "p") {
+      e.preventDefault();
+      e.stopPropagation();
+      toggleSettingsPalette();
+      return;
+    }
+
+    // Bare Tab on the typing stage opens Settings Search when idle/paused/finished.
+    // While actively mid-run, Tab is swallowed on the typing input so pinky slips next to Q
+    // (in-app QWERTY steno) neither interrupt the run nor tab focus away from typing.
+    if (e.key === "Tab" && !e.ctrlKey && !e.metaKey && !e.altKey && !e.shiftKey && !e.defaultPrevented && !isSettingsPaletteOpen()) {
+      const onStage = document.body.classList.contains("practice-mode") && !document.body.classList.contains("lapwing-book-open");
+      const target = e.target;
+      const inOtherField = target && !["practiceInput", "bookPracticeInput"].includes(target.id) &&
+        (target.matches?.("input, textarea, select") || target.isContentEditable);
+      if (onStage && !inOtherField && !overlayOpen(', [id$="Modal"], .study-mode-drawer, .sidebar-mini-popup, #typoFloatMenu.open, .menubar-item.open, #bookPracticeResult:not([hidden]), #englishResult:not([hidden])')) {
+        e.preventDefault();
+        e.stopPropagation();
+        if (!e.repeat && !isTypingRunActive()) openSettingsPalette();
+        return;
+      }
+    }
+
     if (handleBookShortcut(e) || handlePracticeResetShortcut(e)) return;
     // Suppress browser history back / forward shortcut keys
     if (

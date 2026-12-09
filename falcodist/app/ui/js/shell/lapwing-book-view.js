@@ -6,21 +6,38 @@
 // messages. curriculum.js opens a drill, and a "Back to …" bar on that lesson
 // returns to the same place.
 import { state } from "../core/state.js";
+import { getZone, saveZone, registerCloseFlush } from "../core/settings-zones.js";
 import { isSidebarDocked, isSidebarPinned, setSidebarDocked } from "./sidebar.js";
 import { getStenoDictionarySnapshot, isDictReady, lookupOutline, lookupPhrase, strokeTape } from "../steno-app/steno-dict.js";
 import { EnglishOutlines } from "../practice/english-steno.js";
 import { initAudioContext, speechKey, synthesizeSample } from "../reader/tts.js";
 
-// The page last read and how far in (kept by the book, js/lapwing-book/book.js),
-// and whether the book is pinned on top of Practice's Library (on unless
-// switched off in the Lapwing tab).
-const PLACE_KEY = "lapwing-book-place";
-const PIN_KEY = "lapwing-book-pinned";
+// The page last read, how far in, and reader preferences live in the
+// app.lapwing_book settings zone (SQLite). FRESH_OPEN_KEY is a same-session
+// flag passed to the iframe on fresh opens.
 const FRESH_OPEN_KEY = "lapwing-book-fresh-open";
+const THEME_BG = Object.freeze({
+  light: "hsl(0, 0%, 100%)",
+  rust: "hsl(60, 9%, 87%)",
+  coal: "hsl(200, 7%, 8%)",
+  navy: "hsl(226, 23%, 11%)",
+  ayu: "hsl(210, 25%, 8%)",
+});
 let view = null;
 let drillHandler = null;
-let bookReturn = null;
 let restoreSidebarOnClose = false;
+let frameFlush = null;
+let frameRestore = null;
+
+const bookSettings = () => getZone("app.lapwing_book");
+const saveBookSettings = (patch) =>
+  saveZone("app.lapwing_book", patch).catch((err) => console.warn("[LapwingBook] Settings not saved:", err));
+const flushBookPlace = () => {
+  if (!isLapwingBookOpen()) return Promise.resolve();
+  try { return frameFlush?.() || Promise.resolve(); }
+  catch { return Promise.resolve(); }
+};
+registerCloseFlush(flushBookPlace);
 
 // The book's demo (<steno-demo> in js/lapwing-book/diagrams.js) writes its text
 // with the app's loaded dictionary through English-on-Steno Practice's reverse
@@ -214,6 +231,11 @@ window.lapwingBookHost = Object.freeze({
   stopSpeaking,
   holdVoice,
   releaseVoice,
+  settings: bookSettings,
+  saveSettings: saveBookSettings,
+  registerFlush: (fn) => { frameFlush = typeof fn === "function" ? fn : null; },
+  registerRestore: (fn) => { frameRestore = typeof fn === "function" ? fn : null; },
+  isOpen: () => isLapwingBookOpen(),
   close: () => closeLapwingBook(),
 });
 
@@ -254,47 +276,43 @@ function build() {
   return { root, frame, area };
 }
 
-// The book's own theme background (lapwing-book.html and book.js keep it) shows
-// behind the frame while a page loads, so changing pages never flashes another
-// colour. A theme picked in the book reaches here as a storage event.
-const BG_KEY = "lapwing-book-bg";
-
+// The book's theme background (app.lapwing_book.theme) shows behind the frame
+// while a page loads, so changing pages never flashes another colour.
 function paintBackground() {
   if (!view) return;
-  let bg = "";
-  try { bg = localStorage.getItem(BG_KEY) || ""; } catch { bg = ""; }
-  view.root.style.background = bg;
+  const theme = bookSettings().theme;
+  const resolved = !theme || theme === "auto"
+    ? (matchMedia("(prefers-color-scheme: dark)").matches ? "navy" : "light")
+    : theme;
+  view.root.style.background = THEME_BG[resolved] || THEME_BG.light;
 }
-
-window.addEventListener("storage", (event) => {
-  if (event.key === BG_KEY) paintBackground();
-});
 
 // { page, label } of the place, or null before the book is first read.
 export function lapwingBookPlace() {
-  try {
-    const place = JSON.parse(localStorage.getItem(PLACE_KEY) || "null");
-    return typeof place?.page === "string" ? { page: place.page, label: String(place.label || "") } : null;
-  } catch {
-    return null;
-  }
+  const { page, label } = bookSettings();
+  return page ? { page, label: String(label || "") } : null;
 }
 
 export function isLapwingBookPinned() {
-  try { return localStorage.getItem(PIN_KEY) !== "off"; } catch { return true; }
+  return !!bookSettings().pinned;
 }
 
 export function setLapwingBookPinned(on) {
-  try {
-    if (on) localStorage.removeItem(PIN_KEY);
-    else localStorage.setItem(PIN_KEY, "off");
-  } catch { /* private mode */ }
-  document.dispatchEvent(new CustomEvent("lapwing-book-place-change"));
+  saveBookSettings({ pinned: !!on });
 }
 
-// The book saves its place as it is read; the Library's card follows.
-window.addEventListener("storage", (event) => {
-  if (event.key === PLACE_KEY || event.key === PIN_KEY) document.dispatchEvent(new CustomEvent("lapwing-book-place-change"));
+const placeSig = () => {
+  const { pinned, page, label } = bookSettings();
+  return `${pinned ? 1 : 0}|${page || ""}|${label || ""}`;
+};
+let lastPlaceSig = placeSig();
+document.addEventListener("settings-change", (event) => {
+  if (event.detail?.zone !== "app.lapwing_book") return;
+  paintBackground();
+  const sig = placeSig();
+  if (sig === lastPlaceSig) return;
+  lastPlaceSig = sig;
+  document.dispatchEvent(new CustomEvent("lapwing-book-place-change"));
 });
 
 // The book's page for a chapter of the curriculum: 7 is Chapter-07.html.
@@ -303,8 +321,9 @@ export function openLapwingChapter(chapterNum) {
   if (Number.isFinite(num)) openLapwingBook(`Chapter-${String(num).padStart(2, "0")}.html`);
 }
 
-// page: a book page name ("Chapter-09.html"); none reopens the place (the
-// book's first page before any reading). An open frame stays where it is.
+// page: a book page name ("Chapter-09.html" or "Chapter-09.html#section");
+// none reopens the place (the book's first page before any reading).
+// An open frame stays where it is.
 export function openLapwingBook(page) {
   view = view || build();
   if (!view) return;
@@ -312,13 +331,26 @@ export function openLapwingBook(page) {
   if (!wasOpen) restoreSidebarOnClose = isSidebarDocked();
   setSidebarDocked(false);
   let targetUrl = "";
+  let samePageHash = "";
   if (page !== undefined && page !== null) {
-    const url = `/lapwing-book/${page}`;
-    let shown = "";
-    try { shown = view.frame.contentWindow?.location.pathname || ""; } catch { shown = ""; }
-    if (shown !== url) targetUrl = url;
-  } else if (!view.frame.getAttribute("src")) {
-    targetUrl = `/lapwing-book/${lapwingBookPlace()?.page || ""}`;
+    const [rawPath, ...hashParts] = String(page).split("#");
+    const hash = hashParts.length ? `#${hashParts.join("#")}` : "";
+    const pathUrl = `/lapwing-book/${rawPath}`;
+    let shownPath = "";
+    try { shownPath = view.frame.contentWindow?.location.pathname || ""; } catch { shownPath = ""; }
+    if (!view.frame.getAttribute("src") || shownPath !== pathUrl) {
+      targetUrl = `${pathUrl}${hash}`;
+    } else if (hash) {
+      samePageHash = hash;
+    }
+  } else {
+    const savedPage = lapwingBookPlace()?.page || "";
+    const expectedPath = `/lapwing-book/${savedPage}`;
+    let shownPath = "";
+    try { shownPath = view.frame.contentWindow?.location.pathname || ""; } catch { shownPath = ""; }
+    if (!view.frame.getAttribute("src") || (savedPage && shownPath !== expectedPath)) {
+      targetUrl = expectedPath;
+    }
   }
   const navigated = !!targetUrl;
   if (!wasOpen && navigated) {
@@ -330,14 +362,22 @@ export function openLapwingBook(page) {
   view.root.style.top = `${view.area.scrollTop}px`;
   document.body.classList.add("lapwing-book-open");
   view.root.hidden = false;
+  void view.root.offsetHeight;
+  if (samePageHash) {
+    try { view.frame.contentWindow?.postMessage({ type: "lapwing-book-jump", hash: samePageHash }, location.origin); } catch { /* cross-origin or not ready */ }
+  } else if (!wasOpen && !navigated) {
+    try { frameRestore?.(); } catch { /* ignore */ }
+  }
   if (!wasOpen && !navigated) {
     try { view.frame.contentWindow?.postMessage({ type: "lapwing-book-shown" }, location.origin); } catch { /* cross-origin or not ready */ }
   }
-  view.frame.focus();
+  view.frame.focus({ preventScroll: true });
 }
 
 export function closeLapwingBook() {
   if (!view || view.root.hidden) return;
+  // Flush any debounced scroll save before hiding the frame.
+  flushBookPlace();
   // Any loop speaking turns off rather than waiting to start again on return.
   const lost = voice.lost;
   releaseVoice();
@@ -355,6 +395,32 @@ export function isLapwingBookOpen() {
 
 // ---- Back to the book from a drill it opened ----
 
+const EMPTY_RETURN = Object.freeze({
+  return_group: "",
+  return_lesson: "",
+  return_page: "",
+  return_section: "",
+  return_label: "",
+});
+
+function savedBookReturn() {
+  const saved = bookSettings();
+  if (!saved.return_group || !saved.return_lesson || !saved.return_page) return null;
+  return {
+    group: String(saved.return_group),
+    lesson: String(saved.return_lesson),
+    page: String(saved.return_page),
+    section: String(saved.return_section || ""),
+    label: String(saved.return_label || "Lapwing for Beginners"),
+  };
+}
+
+export function clearLapwingBookReturn() {
+  if (!savedBookReturn()) return;
+  saveBookSettings(EMPTY_RETURN);
+  returnBar()?.classList.add("hidden");
+}
+
 function returnBar() {
   let bar = document.getElementById("practiceBookReturn");
   if (bar) return bar;
@@ -363,33 +429,46 @@ function returnBar() {
   bar = document.createElement("div");
   bar.id = "practiceBookReturn";
   bar.className = "practice-mistake-drill-bar practice-book-return hidden";
-  bar.innerHTML = `<span class="practice-book-return-note">Drill from the book</span>
-    <button type="button" class="practice-bar-btn" data-book-return>
+  bar.innerHTML = `<button type="button" class="practice-bar-btn" data-book-return>
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 4h6a4 4 0 0 1 4 4v12a3 3 0 0 0-3-3H2z"/><path d="M22 4h-6a4 4 0 0 0-4 4v12a3 3 0 0 1 3-3h7z"/></svg>
       <span class="practice-book-return-label"></span>
     </button>`;
   bar.querySelector("[data-book-return]").addEventListener("click", () => {
-    if (!bookReturn) return;
-    const { page, section } = bookReturn;
+    const ret = savedBookReturn();
+    if (!ret) return;
+    const { page, section } = ret;
     openLapwingBook(section ? `${page}#${section}` : page);
   });
-  scores.before(bar);
+  scores.after(bar);
   return bar;
 }
 
 function paintReturn() {
   const bar = returnBar();
   if (!bar) return;
-  const on = !!bookReturn && state.practiceGroup === bookReturn.group && state.practiceLesson === bookReturn.lesson;
-  if (!on && bookReturn && (state.practiceGroup || state.practiceLesson)) bookReturn = null;
+  const ret = savedBookReturn();
+  const on = !!ret && state.practiceGroup === ret.group && state.practiceLesson === ret.lesson;
+  if (!on && ret && (state.practiceGroup || state.practiceLesson)) {
+    saveBookSettings(EMPTY_RETURN);
+  }
   bar.classList.toggle("hidden", !on);
-  bar.querySelector(".practice-book-return-label").textContent = on ? `Back to ${bookReturn.label}` : "";
+  bar.classList.toggle("is-typing", !!document.getElementById("practiceBars")?.classList.contains("is-typing"));
+  const btn = bar.querySelector("[data-book-return]");
+  if (btn) btn.title = on ? `Back to ${ret.label}` : "";
+  bar.querySelector(".practice-book-return-label").textContent = on ? ret.label : "";
 }
 
 // Call just before opening the drill: the bar shows once that lesson loads
-// and stays while it is open; another lesson clears it.
+// and stays while it is open (and across restarts); another lesson or a
+// sidebar pick clears it.
 export function showLapwingBookReturn(target) {
-  bookReturn = { ...target };
+  saveBookSettings({
+    return_group: String(target.group || ""),
+    return_lesson: String(target.lesson || ""),
+    return_page: String(target.page || ""),
+    return_section: String(target.section || ""),
+    return_label: String(target.label || "Lapwing for Beginners"),
+  });
   returnBar()?.classList.add("hidden");
 }
 

@@ -925,7 +925,7 @@ body.practice-mode .lesson-canvas {
   margin: 0;
   min-height: 0;
   max-height: none;
-  padding-top: calc(1.2em + var(--ruby-space, 0px));
+  padding-top: 1.2em;
   overflow: visible;
   font-family: var(--reader-font-family, Georgia, serif);
   font-size: var(--reader-font-size, 24px);
@@ -945,15 +945,6 @@ body.practice-mode .lesson-canvas {
 
 .mt-line + .mt-line {
   margin-top: calc(var(--line-gap) * 1em);
-}
-
-/* The typing line is the first or the second, so only the gap between them opens:
-   what Ruby (0.85em text, 1.2 line) needs to clear the line above by 3px, as in
-   Book, plus Ruby space. Below zero, --ruby-tight takes that room back. */
-.mt-words.has-ruby-room > .mt-line:nth-child(2) {
-  margin-top: calc(var(--line-gap) * 1em + var(--ruby-space, 0px)
-    + max(0px, (var(--glyph-height, 1.2) + 0.85 * 1.2 - var(--reader-line-height) - var(--line-gap)) * 1em + 3px
-      - var(--ruby-tight, 0px)));
 }
 
 .mt-words:not(.is-learn) .mt-line {
@@ -1090,11 +1081,11 @@ body.practice-mode .lesson-canvas {
   position: absolute;
   bottom: calc(100% - var(--ruby-drop, 0px));
   left: 50%;
-  transform: translateX(-50%);
+  transform: translateX(calc(-50% + var(--ruby-shift-x, 0px)));
   display: inline-flex;
   justify-content: center;
   color: var(--mt-word-current, #e4e4e7);
-  font-size: 0.85em;
+  font-size: var(--ruby-size, 0.85em);
   line-height: 1.2;
   user-select: none;
   pointer-events: none;
@@ -1160,12 +1151,56 @@ body.practice-mode .lesson-canvas {
   margin: 6px 0 0;
 }
 
-.steno-board-host > .practice-stroke-alts {
+.steno-board-label {
+  margin: 0;
+  padding: 0 12px;
+  box-sizing: border-box;
+  max-width: 100%;
+  font-size: 12px;
+  line-height: 1.35;
+  color: var(--text-content);
+  text-align: center;
+  overflow-wrap: anywhere;
+  pointer-events: auto;
+}
+
+.steno-board-label.is-status {
+  color: var(--text-muted, #a1a1aa);
+}
+
+.steno-board-label[hidden] {
+  display: none;
+}
+
+.steno-board-host > .steno-board-label.is-top {
+  position: absolute;
+  bottom: 100%;
+  left: 0;
+  right: 0;
+  margin: 0 0 6px;
+}
+
+.steno-board-below {
   position: absolute;
   top: 100%;
   left: 0;
   right: 0;
-  margin-top: 10px;
+  margin-top: 6px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  pointer-events: none;
+}
+
+.steno-board-below > .practice-stroke-alts {
+  width: 100%;
+  padding: 0 12px;
+  box-sizing: border-box;
+  max-height: 72px;
+  overflow: auto;
+  margin: 0;
+  pointer-events: auto;
 }
 
 .practice-stroke-alts {

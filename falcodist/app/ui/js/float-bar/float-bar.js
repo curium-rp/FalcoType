@@ -10,6 +10,8 @@ import { showToast } from "../core/ui.js";
 
 const HOVER_MS = 180;
 const IDLE_MS = 7000;
+const REVEAL_MOVE_PX = 4;
+const HIDE_SETTLE_MS = 220;
 const NOT_TYPING = new Set(["Escape", "Shift", "Control", "Alt", "Meta", "Tab", "CapsLock"]);
 
 /** Whether a keydown/input event is typing (Esc and bare modifiers are not). */
@@ -27,6 +29,7 @@ export function timeLabel(seconds) {
 export function createFloatBar({ host, input, paint: paintRows }) {
     let open = "", custom = null, hovered = "";
     let hoverTimer = 0, idleTimer = 0, inside = false;
+    let lastPointer = null, revealAnchor = null, suppressedAt = 0;
     // Read before the rows are cleared: a detached field no longer holds focus.
     function paint() {
         if (custom?.input && document.activeElement === custom.input) custom.focus = true;
@@ -316,37 +319,94 @@ export function createFloatBar({ host, input, paint: paintRows }) {
         return state.root;
     }
 
+    const isHidden = () => host.classList.contains("is-typing") && !host.classList.contains("is-revealed");
+
+    function reveal() {
+        revealAnchor = null;
+        if (host.classList.contains("is-typing")) host.classList.add("is-revealed");
+    }
+
+    // Hide the bar even if the pointer is resting on top of it, until it moves again.
+    function hideForTyping() {
+        host.classList.remove("is-revealed");
+        clearTimeout(hoverTimer);
+        stopIdle();
+        revealAnchor = inside && lastPointer ? { ...lastPointer } : null;
+        suppressedAt = performance.now();
+    }
+
     // Resting the pointer on a pill opens its group; standby closes it once the
-    // pointer has left.
-    host.addEventListener("pointerenter", () => { inside = true; stopIdle(); });
-    host.addEventListener("pointerleave", () => { inside = false; clearTimeout(hoverTimer); startIdle(); });
+    // pointer has left. While typing, the bar stays hidden until the pointer moves
+    // onto or across it, so a cursor parked on a pill before typing still hides it.
+    host.addEventListener("pointerenter", event => {
+        inside = true;
+        lastPointer = { x: event.clientX, y: event.clientY };
+        stopIdle();
+        if (!host.classList.contains("is-typing")) return;
+        // Ignore a synthetic pointerenter caused by the bar sliding up under a still cursor.
+        if (performance.now() - suppressedAt < HIDE_SETTLE_MS) {
+            revealAnchor ||= { ...lastPointer };
+            return;
+        }
+        reveal();
+    });
+    host.addEventListener("pointermove", event => {
+        inside = true;
+        lastPointer = { x: event.clientX, y: event.clientY };
+        if (!isHidden()) return;
+        if (!revealAnchor) {
+            revealAnchor = { ...lastPointer };
+            return;
+        }
+        if (Math.hypot(event.clientX - revealAnchor.x, event.clientY - revealAnchor.y) >= REVEAL_MOVE_PX) reveal();
+    });
+    host.addEventListener("pointerleave", () => {
+        inside = false;
+        clearTimeout(hoverTimer);
+        host.classList.remove("is-revealed");
+        if (host.classList.contains("is-typing")) revealAnchor = null;
+        startIdle();
+    });
     host.addEventListener("pointerover", event => {
         const pill = event.target.closest?.(".strip-pill");
         const group = pill?.closest(".strip-group");
         const name = group?.getAttribute("data-group") || "";
         clearTimeout(hoverTimer);
-        if (!name || pill.disabled || group.classList.contains("is-locked") || name === open || pinned()) return;
+        if (!name || pill.disabled || group.classList.contains("is-locked") || name === open || pinned() || isHidden()) return;
         // Long enough that crossing a pill on the way to a tray opens nothing.
         hoverTimer = setTimeout(() => {
-            if (name === open || pinned()) return;
+            if (name === open || pinned() || isHidden()) return;
             hovered = name;
             openOnly(name);
         }, HOVER_MS);
     });
-    // Typing closes the open group. Esc is the bar's own close; a modifier is not typing.
+    // Typing closes the open group and re-hides a hovered bar. Esc is the bar's own close; a modifier is not typing.
     const typed = event => {
         if (!isTyping(event)) return;
         clearTimeout(hoverTimer); stopIdle();
+        if (host.classList.contains("is-typing") && !pinned()) hideForTyping();
         collapse();
     };
     input?.addEventListener("keydown", typed);
     input?.addEventListener("input", typed);
+    // Hardware/Plover steno strokes arrive on document rather than the textarea.
+    document.addEventListener("steno-stroke", () => {
+        if (host.hidden || host.inert || host.classList.contains("hidden") || !host.classList.contains("is-typing") || pinned()) return;
+        hideForTyping();
+        collapse();
+    });
     // A mode marks the bar as typing on input from any device (steno strokes too);
-    // the moment it starts closes the open group.
+    // the moment it starts hides the bar and closes the open group.
     let typing = host.classList.contains("is-typing");
     new MutationObserver(() => {
         const now = host.classList.contains("is-typing");
-        if (now && !typing) collapse();
+        if (now && !typing) {
+            hideForTyping();
+            collapse();
+        } else if (!now && typing) {
+            host.classList.remove("is-revealed");
+            revealAnchor = null;
+        }
         typing = now;
     }).observe(host, { attributes: true, attributeFilter: ["class"] });
     document.addEventListener("click", event => {

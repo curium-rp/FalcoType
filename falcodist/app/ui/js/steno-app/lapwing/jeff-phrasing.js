@@ -2,7 +2,7 @@
 // Source tables (STARTERS, SIMPLE_STARTERS, SIMPLE_PRONOUNS, MIDDLES,
 // STRUCTURES, STRUCTURE_EXCEPTIONS, SIMPLE_STRUCTURES, ENDERS,
 // NON_PHRASE_STROKES, version) are loaded from Python.
-import { record, own } from "./shared.js";
+import { record, own, strokeToBits, LEFT_STR, AO_STR, EU_STR, bankBits } from "./shared.js";
 
 function dataLookup(value, key) {
     if (!record(value)) return value;
@@ -32,14 +32,22 @@ export function createJeffPhrasing(data) {
     }
 
     const matcher = /^(S?T?K?P?W?H?R?)(A?O?)-?(\*?)(E?U?)(F?)(R?P?B?L?G?T?S?D?Z?)$/u;
-    const lookup = outline => {
-        if (outline.length !== 1 || own(NON_PHRASE_STROKES, outline[0])) return undefined;
-        const match = matcher.exec(outline[0]); if (!match) return undefined;
-        const [, start, v1, star, v2, f, end] = match, ender = ENDERS[end];
-        if (!ender) return undefined;
+    // Bitmask tables for zero-regex single-stroke lookup (bits 14..22 = RPBLGTSDZ).
+    const enderByBits = new Array(512).fill(null);
+    let allEndersBitIndexed = true;
+    for (const [endKey, enderVal] of Object.entries(ENDERS)) {
+        const mask = bankBits(endKey, "RPBLGTSDZ");
+        if (mask >= 0) enderByBits[mask] = [endKey, enderVal];
+        else allEndersBitIndexed = false;
+    }
+    const nonPhraseSet = new Set(Object.keys(NON_PHRASE_STROKES));
+
+    const resolveParts = (start, v1, star, v2, f, end, ender) => {
         let starter, middle, structure;
-        if (SIMPLE_STARTERS[start + v1] && SIMPLE_PRONOUNS[star + v2]) {
-            starter = SIMPLE_PRONOUNS[star + v2]; middle = SIMPLE_STARTERS[start + v1]; structure = SIMPLE_STRUCTURES[f];
+        const simpleMiddle = SIMPLE_STARTERS[start + v1];
+        const simplePronoun = simpleMiddle && SIMPLE_PRONOUNS[star + v2];
+        if (simplePronoun) {
+            starter = simplePronoun; middle = simpleMiddle; structure = SIMPLE_STRUCTURES[f];
         } else {
             starter = STARTERS[start]; if (!starter || starter[2] && !own(starter[2], end)) return undefined;
             middle = MIDDLES[v1 + star];
@@ -57,6 +65,39 @@ export function createJeffPhrasing(data) {
         const ending = lookupData(verb, form);
         if (ending == null) return undefined;
         return phrase.replace("*", middleWord).replaceAll("!", word) + ending;
+    };
+
+    const lookupOne = (stroke, bits) => {
+        if (bits && allEndersBitIndexed) {
+            if (bits & 1) return undefined; // '#' never matches jeff-phrasing
+            const enderRow = enderByBits[bits >>> 14];
+            if (!enderRow) return undefined;
+            if (nonPhraseSet.has(stroke)) return undefined;
+            const start = LEFT_STR[(bits >>> 1) & 0x7F];
+            const v1 = AO_STR[(bits >>> 8) & 3];
+            const star = (bits & (1 << 10)) ? "*" : "";
+            const v2 = EU_STR[(bits >>> 11) & 3];
+            const f = (bits & (1 << 13)) ? "F" : "";
+            return resolveParts(start, v1, star, v2, f, enderRow[0], enderRow[1]);
+        }
+        if (nonPhraseSet.has(stroke)) return undefined;
+        const match = matcher.exec(stroke); if (!match) return undefined;
+        const [, start, v1, star, v2, f, end] = match, ender = ENDERS[end];
+        if (!ender) return undefined;
+        return resolveParts(start, v1, star, v2, f, end, ender);
+    };
+
+    const lookup = outline => {
+        if (outline.length !== 1) return undefined;
+        const stroke = outline[0];
+        // Fast path for uppercase steno strokes; fallback handles non-canonical/lowercase inputs.
+        let hasLower = false;
+        for (let i = 0; i < stroke.length; i++) {
+            const c = stroke.charCodeAt(i);
+            if (c >= 97 && c <= 122) { hasLower = true; break; }
+        }
+        const bits = hasLower ? 0 : strokeToBits(stroke);
+        return lookupOne(stroke, bits);
     };
     const starters = new Map([["", new Map([["", "full"]])]]), middles = { full: new Map(), simple: new Map() }, structures = { full: new Map(), simple: new Map() }, enders = new Map();
     const add = (index, word, stroke) => { if (!index.has(word)) index.set(word, new Set()); index.get(word).add(stroke); };
@@ -106,5 +147,5 @@ export function createJeffPhrasing(data) {
         return [...results].map(stroke => [stroke]);
     };
     // phrasing: its outlines are phrase briefs, marked and ordered by the Phrase briefs setting (ranking.js).
-    return Object.freeze({ name: "jeff-phrasing", version, longestKey: 1, phrasing: true, lookup, reverseLookup });
+    return Object.freeze({ name: "jeff-phrasing", version, longestKey: 1, phrasing: true, lookup, lookupOne, reverseLookup });
 }

@@ -1219,7 +1219,7 @@ class StenoEmily extends HTMLElement {
     this.paint();
 
     const tableEl = this.querySelector(".lwb-emily-table");
-    void loadEmilyTables().then((tables) => {
+    this.ready = loadEmilyTables().then((tables) => {
       if (!this.isConnected || !tableEl) return;
       const table = tables?.[tableKey];
       if (!table) {
@@ -1274,4 +1274,10 @@ export function defineBookDiagrams() {
   if (!customElements.get("book-voice")) customElements.define("book-voice", BookVoice);
   followApp();
   return loadBoard();
+}
+
+export async function diagramsReady(root, boardPromise) {
+  await boardPromise;
+  const emilies = [...(root?.querySelectorAll("steno-emily") || [])];
+  await Promise.all(emilies.map((el) => el.ready).filter(Boolean));
 }

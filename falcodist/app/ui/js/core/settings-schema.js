@@ -187,9 +187,17 @@ export const SETTINGS = {
     "defaults": {
       "clock": true,
       "live_scores": true,
+      "current_stroke": "top",
       "alternative_strokes": "compact"
     },
     "limits": {
+      "current_stroke": {
+        "choices": [
+          "off",
+          "top",
+          "below"
+        ]
+      },
       "alternative_strokes": {
         "choices": [
           "off",
@@ -262,6 +270,58 @@ export const SETTINGS = {
       "behavior_n": {
         "min": 0,
         "max": 2000
+      }
+    }
+  },
+  "app.lapwing_book": {
+    "defaults": {
+      "pinned": true,
+      "page": "",
+      "label": "",
+      "percent": 0.0,
+      "theme": "auto",
+      "zoom": 100,
+      "width": 750,
+      "chapters_pinned": false,
+      "toc_pinned": false,
+      "return_group": "",
+      "return_lesson": "",
+      "return_page": "",
+      "return_section": "",
+      "return_label": ""
+    },
+    "limits": {
+      "percent": {
+        "min": 0.0,
+        "max": 100.0
+      },
+      "theme": {
+        "choices": [
+          "auto",
+          "light",
+          "rust",
+          "coal",
+          "navy",
+          "ayu"
+        ]
+      },
+      "zoom": {
+        "min": 50,
+        "max": 200,
+        "step": 10
+      },
+      "width": {
+        "choices": [
+          560,
+          650,
+          750,
+          850,
+          960,
+          1080,
+          1200,
+          1400,
+          "full"
+        ]
       }
     }
   },

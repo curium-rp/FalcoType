@@ -113,6 +113,7 @@ function mount() {
     }, true);
     document.addEventListener("settings-change", event => { if (event.detail?.zone === ZONE && isHistorySettingsOpen()) paint(); });
     window.addEventListener("resize", () => { if (isHistorySettingsOpen()) position(); });
+    document.addEventListener("settings-palette-open", () => closeHistorySettings());
     renderIcons();
     return menu;
 }

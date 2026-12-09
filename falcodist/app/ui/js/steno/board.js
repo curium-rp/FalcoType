@@ -1,6 +1,126 @@
 import { renderStrokeDiagrams, strokeParts, boardShellSignature, applyStrokeHighlights } from "./diagram.js";
 import { resolveBoardHighlight, shouldShowIdleBoard } from "./key-highlights.js";
 import { formatSpacedStroke, strokeColIndices, handParts, LEFT_COLS, VOWEL_COLS, RIGHT_COLS, looksLikeOutline } from "./stroke.js";
+import { emilyStrokeNote } from "./lesson-outlines.js";
+
+const OPERATIONS = {
+    attachment: "attachment", attach: "attach next", glue: "glue", suffix: "suffix",
+    case: "next-text case", "sentence-case": "sentence case", newline: "newline", "carry-case": "carry case",
+    "retro-case": "retro case", "retro-space": "retro spacing", undo: "Undo",
+};
+const CASE_INSTRUCTIONS = {
+    next: { cap: "Capitalize the next first letter.", lower: "Lowercase the next first letter.", upper: "Uppercase the next word." },
+    previous: { cap: "Capitalize the previous first letter.", lower: "Lowercase the previous first letter.", upper: "Uppercase the previous word." },
+};
+
+/** Label and hover text for a HelperResolver path step (shared by Book and Practice English-steno). */
+export function describeHelperBoardStep(selected, { step = 0, word = "", choices = null, candidates = [], guidance = false } = {}) {
+    if (!selected) return { label: word, hover: "" };
+    const commandStep = step < (selected.leading_steps || 0);
+    const mark = !commandStep && selected.step_marks?.[step];
+    const label = commandStep ? selected.step_names?.[step] || selected.step_notes?.[step] || "Command" : mark ? mark.label : word;
+    const command = selected.case_command;
+    const currentCommand = command && step >= command.step && step < command.step + command.length;
+    const stepNote = selected.step_notes?.[step];
+    const stepName = selected.step_names?.[step] || stepNote;
+    const stroke = selected.steps?.[step] || "";
+    const info = stepNote ? [`${stroke}: ${stepName}`] : mark ? [`${stroke}: ${mark.full}`] : (selected.step_operations?.[step] || selected.required_operations || []).filter(op => op !== "text" &&
+        !(command && ["case", "retro-case"].includes(op))).map(op => OPERATIONS[op] || op);
+    if (currentCommand) {
+        if (!stepNote) info.push(`${stroke}: ${CASE_INSTRUCTIONS[command.kind][command.mode]}`);
+        if (command.kind === "next" && command.mode === "lower" && command.pending === "cap") info.push("Replaces pending capitalization.");
+    }
+    if (commandStep && choices?.commands?.length)
+        info.push(`Also works: ${choices.commands.map(row => row.note ? `${row.label} (${row.note})` : row.label).join(", ")}`);
+    const endingLength = selected.ending ? selected.ending.outline.split("/").length : 0;
+    const endingStart = selected.ending ? selected.steps.length - (selected.ending.tail ? selected.ending.tail.split("/").length : 0) - endingLength : -1;
+    if (selected.ending && step >= endingStart && step < endingStart + endingLength && choices?.endings?.length) info.push(`Also works: ${choices.endings.join(", ")}`);
+    if (step === endingStart - 1 && choices?.fold) info.push(`Also works folded: ${choices.fold}`);
+    if ((commandStep || step === 0) && choices?.repairs?.length)
+        info.push(`Or fix it after: ${choices.repairs.map(row => row.label).join("; ")}`);
+    const stepOps = selected.step_operations?.[step] || [];
+    const retroStep = stepOps.includes("retro-space") || stepOps.includes("retro-case") || selected.case_command?.kind === "previous" && step >= selected.case_command.step;
+    if (retroStep || selected.repair_rank && step === selected.steps.length - 1) {
+        const forward = candidates.find(path => !path.repair_rank && path.span?.end === selected.span?.end && path.leading_steps);
+        if (forward) info.push(`Next time, ${forward.steps.slice(0, forward.leading_steps).join("/")} before the word does it in one stroke.`);
+    }
+    if (selected.emily && !guidance) {
+        const note = emilyStrokeNote(stroke);
+        if (note) info.push(note);
+    }
+    if (selected.phrasing && !guidance && !commandStep) info.push("Phrasing brief");
+    return { label, hover: info.join(" · ") };
+}
+
+/** Place the current word / command label on the board (empty number-bar row,
+ *  above the board when # is shown or on Text/QWERTY, below alternatives, or off). */
+export function syncBoardLabel(tip, { topEl = null, belowEl = null, label = "", position = "off", muted = false, document = tip?.ownerDocument || globalThis.document } = {}) {
+    const svg = tip?.querySelector?.("svg.steno-diagram-svg") || null;
+    if (svg) for (const old of svg.querySelectorAll(".steno-board-word")) old.remove();
+    const text = String(label || "");
+    const show = !!text && (position === "top" || position === "below");
+    if (topEl) topEl.classList.toggle("is-status", show && position === "top" && muted);
+    if (!show) {
+        if (topEl) { topEl.textContent = ""; topEl.hidden = true; }
+        if (belowEl) { belowEl.textContent = ""; belowEl.hidden = true; }
+        return;
+    }
+    if (position === "below") {
+        if (topEl) { topEl.textContent = ""; topEl.hidden = true; }
+        if (belowEl) { belowEl.textContent = text; belowEl.hidden = false; }
+        return;
+    }
+    // On top: when the Steno SVG's # number bar is hidden, tuck the label into
+    // that reserved empty row; when # is shown (or on Text / QWERTY), render it
+    // cleanly above the board so # stays visible and never collides with lit keys.
+    const hasNumberBar = !!svg?.querySelector('[data-key-id="numberBar"]');
+    const reserved = svg && !hasNumberBar ? svg.getAttribute("data-number-bar-row")?.split(" ").map(Number) : null;
+    if (reserved && Number.isFinite(reserved[0]) && Number.isFinite(reserved[1])) {
+        const [y, height] = reserved;
+        const viewWidth = svg.viewBox?.baseVal?.width || Number(svg.getAttribute("viewBox")?.split(/\s+/)[2]) || 215;
+        const right = Math.max(8, viewWidth - 2);
+        const node = document.createElementNS("http://www.w3.org/2000/svg", "text");
+        node.classList.add("steno-board-word", "book-helper-word");
+        if (muted) node.classList.add("is-status");
+        node.textContent = text;
+        node.setAttribute("x", String(right / 2));
+        node.setAttribute("y", String(y + height / 2));
+        node.setAttribute("text-anchor", "middle");
+        node.setAttribute("dominant-baseline", "central");
+        node.setAttribute("fill", muted ? "var(--text-muted, #a1a1aa)" : "var(--text-content)");
+        node.style.fontSize = `${height * 0.65}px`;
+        const layer = svg.querySelector(":scope > g") || svg;
+        layer.append(node);
+        if (typeof node.getComputedTextLength === "function" && node.getComputedTextLength() > right - 8) {
+            node.setAttribute("textLength", String(right - 8));
+            node.setAttribute("lengthAdjust", "spacingAndGlyphs");
+        }
+        if (topEl) { topEl.textContent = ""; topEl.hidden = true; topEl.classList.remove("is-status"); }
+        if (belowEl) { belowEl.textContent = ""; belowEl.hidden = true; }
+        return;
+    }
+    if (topEl) { topEl.textContent = text; topEl.hidden = false; }
+    if (belowEl) { belowEl.textContent = ""; belowEl.hidden = true; }
+}
+
+/** Sync the stroke hover tooltip on the board container, label elements, and SVG <title>. */
+export function syncBoardHover(tip, elements = [], text = "", document = tip?.ownerDocument || globalThis.document) {
+    const hoverText = String(text || "");
+    for (const element of [tip, ...elements].filter(Boolean)) {
+        if (hoverText) element.title = hoverText;
+        else if (typeof element.removeAttribute === "function") element.removeAttribute("title");
+    }
+    const svg = tip?.querySelector?.("svg") || null;
+    if (!svg || typeof svg.querySelector !== "function") return;
+    let tooltip = svg.querySelector(":scope > title.steno-board-hover");
+    if (!hoverText) { tooltip?.remove(); return; }
+    if (!tooltip) {
+        tooltip = document.createElementNS("http://www.w3.org/2000/svg", "title");
+        tooltip.classList.add("steno-board-hover", "book-helper-hover");
+        svg.prepend(tooltip);
+    }
+    tooltip.textContent = hoverText;
+}
 
 // Pinned SVG board shells keyed by their host container, so stroke/idle updates
 // only toggle highlight classes instead of tearing down and rebuilding the SVG.
@@ -283,8 +403,12 @@ export function renderReplayBoard(target, frame, step = frame?.step || 0, option
 
 // Normal drills and live Book lookup supply the same outline/step/error view.
 // Explicit hosts/preferences keep their state, settings and input owners apart.
-export function renderStenoBoardInto(tip, list, view, { display, customLayout, document = tip?.ownerDocument || globalThis.document, showAlternatives = true, updateBoard = true } = {}) {
+export function renderStenoBoardInto(tip, list, view, { display, customLayout, document = tip?.ownerDocument || globalThis.document, showAlternatives = true, updateBoard = true, topLabelEl = null, belowLabelEl = null, labelPosition = "off" } = {}) {
     const state = view || {};
+    const clearChrome = () => {
+        syncBoardLabel(tip, { topEl: topLabelEl, belowEl: belowLabelEl, label: "", position: "off", document });
+        syncBoardHover(tip, [topLabelEl, belowLabelEl], "", document);
+    };
     // With the board off nothing of the hint shows, the other outlines included.
     const boardOff = state.presentation === "off";
     if (list) {
@@ -301,20 +425,16 @@ export function renderStenoBoardInto(tip, list, view, { display, customLayout, d
         if (state.hint_button_id) btn.id = state.hint_button_id;
         btn.addEventListener("click", () => state.onHint?.()); tip.replaceChildren(btn);
         if (list) list.replaceChildren();
+        clearChrome();
         return;
     }
     // blank: the board stays up with nothing on it (no key lit, no text) while its
-    // hint is on the way, so it doesn't vanish and come back.
+    // hint is on the way, so it doesn't vanish and come back. Any board status sits
+    // in the top / reserved number-bar slot so the board never shifts.
     if (state.blank && !boardOff) {
         if (state.presentation === "diagram") {
             fillBoard(tip, "-", { presentation: state.presentation, display, customLayout, document });
-            if (state.status) {
-                const note = document.createElement("p");
-                note.className = "steno-board-status";
-                note.textContent = state.status;
-                tip.append(note);
-            }
-        } else if (state.status) {
+        } else if (state.status && !topLabelEl) {
             pinnedShells.delete(tip);
             tip.classList.remove("is-empty");
             const note = document.createElement("p");
@@ -325,6 +445,15 @@ export function renderStenoBoardInto(tip, list, view, { display, customLayout, d
             fillBoard(tip, "", { presentation: state.presentation, plain: "\u00a0", display, customLayout, document });
         }
         if (list) list.replaceChildren();
+        syncBoardLabel(tip, {
+            topEl: topLabelEl,
+            belowEl: belowLabelEl,
+            label: state.status || "",
+            position: state.status ? "top" : "off",
+            muted: true,
+            document,
+        });
+        syncBoardHover(tip, [topLabelEl, belowLabelEl], "", document);
         return;
     }
     if (state.idle) {
@@ -336,6 +465,7 @@ export function renderStenoBoardInto(tip, list, view, { display, customLayout, d
             tip.classList.add("is-empty");
         }
         if (list) list.replaceChildren();
+        clearChrome();
         return;
     }
     if (state.empty || state.blank) {
@@ -343,6 +473,7 @@ export function renderStenoBoardInto(tip, list, view, { display, customLayout, d
         tip.replaceChildren();
         tip.classList.add("is-empty");
         if (list) list.replaceChildren();
+        clearChrome();
         return;
     }
     if (updateBoard) {
@@ -364,6 +495,16 @@ export function renderStenoBoardInto(tip, list, view, { display, customLayout, d
             keyGroups: highlight.keyGroups,
             display, customLayout, document,
         });
+    }
+    syncBoardLabel(tip, {
+        topEl: topLabelEl,
+        belowEl: belowLabelEl,
+        label: boardOff ? "" : state.label || "",
+        position: boardOff ? "off" : labelPosition,
+        document,
+    });
+    if ("hover" in state || boardOff) {
+        syncBoardHover(tip, [topLabelEl, belowLabelEl], boardOff ? "" : state.hover || "", document);
     }
     if (list) {
         if (boardOff) list.replaceChildren();

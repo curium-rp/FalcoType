@@ -94,6 +94,7 @@ function wireDrawer(button, drawer) {
         if (open) place();
     };
     button.addEventListener("click", () => setOpen(drawer.classList.contains("hidden")));
+    document.addEventListener("settings-palette-open", () => setOpen(false));
     drawer.addEventListener("click", (event) => {
         const flip = (selector, action) => {
             if (!event.target.closest(selector)) return false;

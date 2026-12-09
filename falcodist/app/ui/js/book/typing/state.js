@@ -57,6 +57,7 @@ export function createTypingState({ command, reportPractice, setStatus, waitForC
         autoEnterDriver: null,
         disposed: false,
         active: false,
+        barsTyping: false,
         token: 0,
         selected: "",
         snapshot: null,

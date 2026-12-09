@@ -52,7 +52,21 @@ export function renderConfirmation(ctx) {
     ctx.helperView.enter(showEnter ? ctx.helper.enterHint(nextCapital(ctx)) : null, { now: ctx.enterAsked });
 }
 
+export function syncBarsTyping(ctx) {
+    const typing = !!(ctx.active && ctx.run && ctx.run.started !== null && ctx.run.finished === null &&
+        !ctx.manualPaused && !ctx.suspended && !["idle", "finished", "error", "paused"].includes(ctx.phase));
+    if (typing === !!ctx.barsTyping) return;
+    ctx.barsTyping = typing;
+    ctx.el("bookPracticeBars")?.classList.toggle("is-typing", typing);
+    ctx.el("voiceSettingsBtn")?.classList.toggle("is-typing", typing);
+    ctx.el("practiceSettingsBtn")?.classList.toggle("is-typing", typing);
+    globalThis.document?.querySelectorAll?.(".voice-settings-button").forEach(btn => {
+        btn.classList.toggle("is-typing", typing);
+    });
+}
+
 export function updateDisplay(ctx) {
+    syncBarsTyping(ctx);
     const visible = ctx.active && ctx.snapshot?.current && !["idle", "finished"].includes(ctx.phase);
     ctx.renderer.setMediaVisible(ctx.mediaEnabled);
     ctx.viewport.hidden = !visible;

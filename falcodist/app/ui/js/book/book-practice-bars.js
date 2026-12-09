@@ -7,7 +7,7 @@ import { syncDiagramSvg } from "../steno/board.js";
 import { shouldShowIdleBoard } from "../steno/key-highlights.js";
 import { getCustomLayoutConfig } from "../settings/customize.js";
 import { positionBookDiagram } from "./book-diagram-position.js";
-import { createFloatBar, isTyping, timeLabel } from "../float-bar/float-bar.js";
+import { createFloatBar, timeLabel } from "../float-bar/float-bar.js";
 import { paintFeedbackRow } from "../float-bar/feedback-row.js";
 import { keyboardVisual } from "../keyboard/profiles.js";
 import { initBookCropControls } from "./book-crop-controls.js";
@@ -19,7 +19,7 @@ const CHUNK_CHOICES = ["short", "medium", "long", "thicc"];
 const TOC_RANGE = { value: "toc", label: " Table of contents range", soon: "Coming later: pick a range from the table of contents" };
 const timeText = seconds => seconds === null ? "unlimited" : timeLabel(seconds);
 
-let bar = null, typingTimer = 0;
+let bar = null;
 
 function paintDiagram() {
     const host = document.getElementById("bookPracticeDiagram");
@@ -73,13 +73,5 @@ export function initBookPracticeBars() {
     });
     document.addEventListener("custom-steno-layout-changed", paintDiagram);
     document.addEventListener("book-bars-close", () => bar.close());
-    // The bar dims while text is being typed and returns after a pause or on hover.
-    const typing = event => {
-        if (!isTyping(event)) return;
-        host.classList.add("is-typing");
-        clearTimeout(typingTimer);
-        typingTimer = setTimeout(() => host.classList.remove("is-typing"), 2500);
-    };
-    for (const type of ["keydown", "input"]) input?.addEventListener(type, typing);
     bar.paint();
 }

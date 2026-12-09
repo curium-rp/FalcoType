@@ -1,7 +1,8 @@
 // Out-of-focus notice for Practice and Book, as Monkeytype: when typing cannot
 // reach the lesson, its text blurs and one line says how to come back.
-// This only shows state. Each mode still owns its input, timer and focus rules.
-import { isWindowActive } from "../steno-app/steno-engine.js";
+// While shown, the first wake-up key or steno stroke restores focus and is
+// swallowed so it does not type into the lesson.
+import { getEngineMode, hasRawStenoStream, isWindowActive, registerFocusNoticeGate } from "../steno-app/steno-engine.js";
 import { getDictionaryAvailability } from "../steno-app/steno-dict.js";
 import { openLayoutModal } from "../settings/layout-settings.js";
 
@@ -12,9 +13,9 @@ const WINDOW_MS = 150;
 
 const visible = node => !!node && !node.hidden && node.getClientRects().length > 0;
 
-// Topbar menus, the Settings float menu and the settings drawers are used while
-// watching the text, so it stays sharp while one is open.
-const PANELS = ".menubar-item.open, #settingsMenuTrigger.open, #typoFloatMenu.open, .voice-settings-drawer.open, #studyModeDrawer, #paperTapeQuickSettings";
+// Topbar menus, the Settings float menu, the Settings Search palette and the settings
+// drawers are used while watching the text, so it stays sharp while one is open.
+const PANELS = ".menubar-item.open, #settingsMenuTrigger.open, #typoFloatMenu.open, .voice-settings-drawer.open, #studyModeDrawer, #paperTapeQuickSettings, #settingsPalette:not([hidden])";
 const panelOpen = () => [...document.querySelectorAll(PANELS)].some(visible);
 
 // The notice is about typing, so it only shows while a run can take text: a
@@ -54,8 +55,9 @@ export function initFocusNotice() {
         }
         return null;
     };
+    const isQwertyTarget = target => document.getElementById(target.bar)?.dataset.keyboardVisual === "qwerty";
     const missingDict = target => {
-        if (document.getElementById(target.bar)?.dataset.keyboardVisual === "qwerty") return null;
+        if (isQwertyTarget(target)) return null;
         const dict = getDictionaryAvailability();
         return dict.missing ? dict : null;
     };
@@ -78,7 +80,26 @@ export function initFocusNotice() {
         notice.removeAttribute("tabindex");
         notice.hidden = true;
     };
+    const WAKE_CHORD_MS = 300;
+    const PLOVER_PAIR_MS = 100;
+    const PLOVER_BURST_MS = 35;
+    // Keys held from a wake-up press/chord so repeats and chorded siblings stay swallowed until release.
+    const wakeKeys = new Set();
+    let wakeChord = false, wakeChordAt = 0, wakeTarget = null;
+    // Plover sends both OS keystrokes and (when linked) a WebSocket stroke for one chord.
+    // Whichever reaches the page first wakes focus; the companion half is dropped inside this window.
+    let ploverPendingStrokeUntil = 0, ploverKeyEchoUntil = 0, ploverBurstUntil = 0;
+    const clearWake = () => {
+        wakeKeys.clear();
+        wakeChord = false;
+        wakeChordAt = 0;
+        wakeTarget = null;
+        ploverPendingStrokeUntil = 0;
+        ploverKeyEchoUntil = 0;
+        ploverBurstUntil = 0;
+    };
     const show = (target, dict = null) => {
+        clearWake();
         if (shown && shown.surface !== target.surface) hide();
         shown = target;
         target.surface.classList.add("is-unfocused");
@@ -152,7 +173,7 @@ export function initFocusNotice() {
     const later = () => queueMicrotask(update);
     window.addEventListener("focus", later);
     // Leaving the window replaces a pending in-window wait with the short one.
-    window.addEventListener("blur", () => { clearTimeout(timer); timer = 0; later(); });
+    window.addEventListener("blur", () => { clearWake(); clearTimeout(timer); timer = 0; later(); });
     document.addEventListener("focusin", later);
     document.addEventListener("focusout", later);
     document.addEventListener("visibilitychange", later);
@@ -174,20 +195,102 @@ export function initFocusNotice() {
     // A run can start, pause or finish with no focus event at all.
     setInterval(() => { if (!document.hidden) update(); }, 500);
 
-    // Any plain key brings focus back while the notice is up. The key is not
-    // swallowed: focus moved during keydown still receives that key's text.
-    document.addEventListener("keydown", event => {
-        if (!shown || shownDict || event.defaultPrevented || event.ctrlKey || event.metaKey || event.altKey) return;
-        if ([...event.key].length !== 1) return;
+    const inOtherControl = (allowed = null) => {
         const focused = document.activeElement;
+        if (!focused || focused === document.body || focused === allowed) return false;
+        return !!focused.closest?.('input, textarea, select, [contenteditable]:not([contenteditable="false"]), [role="dialog"], [role="menu"]');
+    };
+    const canReclaim = () => {
+        if (!shown || shownDict || !isWindowActive() || panelOpen()) return false;
+        const target = current();
+        if (!target || target.input !== shown.input) return false;
+        if (document.activeElement === shown.input) { hide(); return false; }
         // Leave keys alone while another control or dialog is in use.
-        if (focused && focused !== document.body) {
-            if (focused.closest('input, textarea, select, [contenteditable]:not([contenteditable="false"]), [role="dialog"], [role="menu"]')) return;
-            // Space activates a focused button.
-            if (event.key === " " && focused.closest("button")) return;
+        if (inOtherControl()) return false;
+        return true;
+    };
+    const reclaimFocus = (target = shown) => {
+        if (!target) return;
+        wakeTarget = target.input;
+        const focused = document.activeElement;
+        if (focused && focused !== target.input && focused.tagName === "BUTTON") focused.blur();
+        target.input.focus({ preventScroll: true });
+        hide();
+    };
+    const isWakeKey = event => {
+        if (event.defaultPrevented || event.isComposing || event.ctrlKey || event.metaKey || event.altKey || typeof event.key !== "string") return false;
+        if (event.key === "Backspace" || event.key === "Enter") return true;
+        return [...event.key].length === 1;
+    };
+    const consumeKey = event => {
+        if (event.defaultPrevented) return false;
+        const keyId = event.code || event.key;
+        const now = performance.now();
+        if (wakeKeys.has(keyId)) {
+            if (event.repeat) {
+                event.preventDefault();
+                event.stopImmediatePropagation();
+                return true;
+            }
+            // A non-repeat keydown for a key still in wakeKeys means its keyup was missed.
+            wakeKeys.delete(keyId);
+            if (!wakeKeys.size) wakeChord = false;
+        } else if (wakeChord && wakeKeys.size > 0 && now - wakeChordAt < WAKE_CHORD_MS && !inOtherControl(wakeTarget) && isWakeKey(event)) {
+            wakeKeys.add(keyId);
+            event.preventDefault();
+            event.stopImmediatePropagation();
+            return true;
         }
-        shown.input.focus({ preventScroll: true });
-    });
+        if (now <= ploverKeyEchoUntil && !inOtherControl(wakeTarget) && isWakeKey(event)) {
+            event.preventDefault();
+            event.stopImmediatePropagation();
+            return true;
+        }
+        if (now <= ploverBurstUntil && !inOtherControl(wakeTarget) && isWakeKey(event)) {
+            ploverBurstUntil = now + PLOVER_BURST_MS;
+            event.preventDefault();
+            event.stopImmediatePropagation();
+            return true;
+        }
+        if (!isWakeKey(event) || !canReclaim()) return false;
+        if ((event.key === " " || event.key === "Enter") && document.activeElement?.closest?.("button, a[href]")) return false;
+        const target = shown;
+        const qwerty = isQwertyTarget(target);
+        wakeKeys.add(keyId);
+        wakeChord = !qwerty && getEngineMode() === "keyboard";
+        wakeChordAt = now;
+        if (!qwerty && getEngineMode() === "plover") {
+            ploverBurstUntil = now + PLOVER_BURST_MS;
+            if (hasRawStenoStream()) ploverPendingStrokeUntil = now + PLOVER_PAIR_MS;
+        }
+        event.preventDefault();
+        event.stopImmediatePropagation();
+        reclaimFocus(target);
+        return true;
+    };
+    const consumeStroke = source => {
+        const now = performance.now();
+        if (source === "plover" && now <= ploverPendingStrokeUntil) {
+            ploverPendingStrokeUntil = 0;
+            return true;
+        }
+        if (!canReclaim()) return false;
+        const target = shown;
+        if (source === "plover") ploverKeyEchoUntil = now + PLOVER_PAIR_MS;
+        reclaimFocus(target);
+        return true;
+    };
+    registerFocusNoticeGate({ isBlocking: canReclaim, consumeKey, consumeStroke });
+
+    // Any plain key brings focus back while the notice is up, and is swallowed
+    // so it does not type into Practice or Book.
+    window.addEventListener("keydown", consumeKey, true);
+    window.addEventListener("keyup", event => {
+        const keyId = event.code || event.key;
+        if (!keyId || !wakeKeys.delete(keyId)) return;
+        if (!wakeKeys.size) wakeChord = false;
+        event.preventDefault();
+    }, true);
     // The notice lets clicks through, so a click on the blurred text focuses as usual.
     update();
 }

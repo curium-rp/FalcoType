@@ -10,34 +10,28 @@
         <link rel="stylesheet" href="/js/steno/steno.css">
         <link rel="stylesheet" href="/css/lapwing-book.css">
         <script>
+            let saved = null;
+            try { saved = window.parent !== window ? window.parent.lapwingBookHost?.settings?.() : null; } catch (e) { }
             const default_light_theme = "light";
             const default_dark_theme = "navy";
             const default_theme = window.matchMedia("(prefers-color-scheme: dark)").matches ? default_dark_theme : default_light_theme;
-            let theme;
-            try { theme = localStorage.getItem("mdbook-theme"); } catch (e) { }
-            if (theme === null || theme === undefined) { theme = default_theme; }
+            const themeChoice = saved?.theme && saved.theme !== "auto" ? saved.theme : default_theme;
             const html = document.documentElement;
             html.classList.remove("light");
-            html.classList.add(theme);
+            html.classList.add(themeChoice);
             html.classList.add("js");
             // Hidden until book.js has put the chapter in (css/lapwing-book.css),
             // so the page shows its theme's background, never the empty chrome.
             html.classList.add("book-loading");
             // The reader's zoom and column width (book.js), before the first paint.
-            try {
-                const zoom = Number(localStorage.getItem("lapwing-book-zoom"));
-                if (zoom) html.style.setProperty("--lwb-zoom", String(zoom / 100));
-                const width = localStorage.getItem("lapwing-book-width");
-                if (width) html.style.setProperty("--lwb-column", width === "full" ? "100vw" : `${Number(width)}px`);
-            } catch (e) { }
+            if (saved?.zoom) html.style.setProperty("--lwb-zoom", String(Number(saved.zoom) / 100));
+            if (saved?.width !== undefined && saved?.width !== null) {
+                html.style.setProperty("--lwb-column", saved.width === "full" ? "100vw" : `${Number(saved.width)}px`);
+            }
             // The chapters start hidden (they peek) unless pinned (book.js).
-            try {
-                const pinned = localStorage.getItem("lapwing-book-chapters") === "pinned";
-                html.classList.toggle("sidebar-visible", pinned);
-                html.classList.toggle("sidebar-hidden", !pinned);
-            } catch (e) { }
-            // The app paints this behind the frame while a page loads.
-            try { localStorage.setItem("lapwing-book-bg", getComputedStyle(html).backgroundColor); } catch (e) { }
+            const pinned = !!saved?.chapters_pinned;
+            html.classList.toggle("sidebar-visible", pinned);
+            html.classList.toggle("sidebar-hidden", !pinned);
         </script>
     </head>
     <body>

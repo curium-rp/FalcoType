@@ -36,7 +36,7 @@ import { getZone } from "../core/settings-zones.js";
 import { showToast } from "../core/ui.js";
 import { state } from "../core/state.js";
 import { initDictionaryControls } from "./dictionary-controls.js";
-import { initChordTest, resetChordTest } from "./chord-test.js";
+import { initChordTest, resetChordTest, syncChordTest } from "./chord-test.js";
 import {
   initCustomizer,
   flashCustomKeys,
@@ -67,7 +67,12 @@ function switchLayoutTab(tab) {
   if (viewTheory) {
     viewTheory.classList.toggle("hidden", tab !== "theory");
     viewTheory.classList.toggle("is-active", tab === "theory");
-    if (tab === "theory") document.getElementById("chordTestInput")?.focus();
+    if (tab === "theory") {
+      syncChordTest();
+      if (!document.getElementById("layoutSettingsModal")?.classList.contains("hidden")) {
+        document.getElementById("chordTestInput")?.focus();
+      }
+    }
   }
   if (viewKeymap) {
     viewKeymap.classList.toggle("hidden", tab !== "keymap");
@@ -80,9 +85,13 @@ export async function openLayoutModal(options = {}) {
   const modal = document.getElementById("layoutSettingsModal");
   if (!modal) return;
   closeTapeQuickSettings();
-  if (["protocol", "theory", "keymap"].includes(options?.tab)) switchLayoutTab(options.tab);
   modal.classList.remove("hidden");
   modal.classList.add("flex");
+  if (["protocol", "theory", "keymap"].includes(options?.tab)) switchLayoutTab(options.tab);
+  else if (!document.getElementById("layoutTabViewTheory")?.classList.contains("hidden")) {
+    document.getElementById("chordTestInput")?.focus();
+  }
+  syncChordTest();
 
   // Sync state into UI
   syncModalState();
@@ -733,12 +742,14 @@ export function initLayoutModal() {
 
   // Live chord test pad and visual keymap flash
   document.addEventListener("steno-chord-preview", (e) => {
+    if (document.getElementById("layoutSettingsModal")?.classList.contains("hidden")) return;
     const keys = e.detail?.keys || [];
     flashPreviewKeys(keys);
     flashCustomKeys(keys);
   });
 
   document.addEventListener("steno-stroke", (e) => {
+    if (document.getElementById("layoutSettingsModal")?.classList.contains("hidden")) return;
     const rawKeys = e.detail?.rawKeys || [];
 
     flashPreviewKeys(rawKeys);

@@ -1,6 +1,6 @@
 import { RubyFeedback, renderRubyAnnotation, RUBY_CSS } from "../../steno/ruby.js";
 import { punctuationTokenSize } from "../../steno/punctuation.js";
-import { emptyOverText, emptyUnderText, fitRuby } from "../../core/ruby-fit.js";
+import { alignRubyX, emptyOverText, emptyUnderText, fitRuby } from "../../core/ruby-fit.js";
 import { compareBookText, projectBookInput, wordAligned } from "./book-word-match.js";
 import { BookScroller } from "../book-scroll.js";
 
@@ -111,13 +111,11 @@ export const BOOK_FEEDBACK_CSS = `
     .book-ruby-space::after{content:"\\2060"}
 `;
 
-// One empty CSS spacer follows the typing line and stays in place between
-// annotations, without expanding a sentence. Ruby always sits on its word; the
-// spacer is the room above it: what clears the line above, plus Ruby space.
-// Below zero, Ruby space takes that room back and settles Ruby onto the letters,
-// as far as their ink allows (core/ruby-fit.js). rubyLift is how far Ruby's
-// reserved place reaches above its line, shown or not, for caret following.
-// Moving the spacer shifts the text; the scroller takes that shift up.
+// Ruby auto-fits into the existing ink gap above the typing line (core/ruby-fit.js),
+// scaling down on cramped lines without pushing text. Only if even the minimum
+// readable Ruby size cannot fit (e.g. stacked over native EPUB <ruby> or a tight
+// image) does one empty CSS spacer open the missing pixels, with BookScroller
+// absorbing any shift. rubyLift tracks Ruby's reach above its line for caret following.
 export class BookFeedbackView {
     constructor(frame, content, viewport, model, scroller = new BookScroller(viewport)) {
         Object.assign(this, { frame, content, viewport, model, scroller });
@@ -136,7 +134,7 @@ export class BookFeedbackView {
     }
     clearSpace() {
         this.space?.remove();
-        this.space = null; this.spaceAnchor = null; this.spaceSpans = null; this.spaceStamp = null; this.rubyLift = 0;
+        this.space = null; this.spaceAnchor = null; this.spaceSpans = null; this.spaceStamp = null; this.rubyLift = 0; this.rubySize = 0;
     }
     clear({ keepSpace = false } = {}) {
         if (!keepSpace) this.clearSpace();
@@ -163,7 +161,7 @@ export class BookFeedbackView {
             return [this.viewport.clientWidth, this.frame.style.paddingTop, typography.font, typography.lineHeight,
                 article.font, article.lineHeight, article.textAlign, article.letterSpacing, article.wordSpacing,
                 article.getPropertyValue("--reader-text-indent"), article.getPropertyValue("--reader-paragraph-spacing"),
-                this.content.className, rubyStyle.font, rubyStyle.lineHeight, this.rubyGap,
+                this.content.className, rubyStyle.fontFamily, this.rubyGap,
                 rect.width, rect.height, rect.top - frame.top, rect.left - frame.left].join(":");
         };
         const sameLine = this.spaceAnchor?.isConnected && Math.abs(this.spaceAnchor.getBoundingClientRect().top - node.getBoundingClientRect().top) < 2;
@@ -176,19 +174,18 @@ export class BookFeedbackView {
         let top = rect.top, previousBottom = -Infinity, previousInk = -Infinity, overWord = Infinity;
         // Source EPUB Ruby may occur later on this line. Reserve for it before
         // the cursor reaches that word, so entering it cannot reopen the gap.
-        const nativeRubies = new Set(), tight = this.rubyGap < 0;
+        const nativeRubies = new Set();
         for (let i = index; i < spans.length; i++) {
             const box = spans[i].getBoundingClientRect();
             if (Math.abs(box.top - rect.top) >= 2) break;
             const ruby = spans[i].closest("ruby"); if (ruby) nativeRubies.add(ruby);
-            if (tight && spans[i].textContent.trim())
+            if (spans[i].textContent.trim())
                 overWord = Math.min(overWord, box.top - rect.top + emptyOverText(getComputedStyle(spans[i]), spans[i].textContent));
         }
         for (const ruby of nativeRubies) for (const rt of ruby.querySelectorAll("rt")) top = Math.min(top, rt.getBoundingClientRect().top);
-        // Predict the fixed Ruby height while hidden, so first input does not
-        // open/close the gap. Normal line spacing already supplies part of it.
-        const rubyHeight = parseFloat(rubyStyle.lineHeight) || parseFloat(rubyStyle.fontSize) * 1.2;
-        const neededTop = top - rubyHeight;
+        const wordSize = parseFloat(article.fontSize) || parseFloat(typography.fontSize) || 26;
+        const baseRubyHeight = wordSize * .85 * 1.2;
+        const neededTop = top - baseRubyHeight;
         const lineHeight = parseFloat(typography.lineHeight) || rect.height;
         const lookback = neededTop - 2 * Math.max(rect.height, lineHeight);
         const range = document.createRange();
@@ -207,7 +204,6 @@ export class BookFeedbackView {
             let underText = null;
             for (const box of boxes) if (!sameRubyLine && box.height && box.top < rect.top - 2 && box.bottom < rect.bottom - 2) {
                 previousBottom = Math.max(previousBottom, box.bottom);
-                if (!tight) continue;
                 // A picture is ink to its edge.
                 underText ??= item.nodeType === Node.ELEMENT_NODE ? 0 : emptyUnderText(getComputedStyle(item.parentElement), item.textContent);
                 previousInk = Math.max(previousInk, box.bottom - underText);
@@ -216,16 +212,23 @@ export class BookFeedbackView {
         }
         const below = Number.isFinite(previousBottom);
         const ceiling = below ? previousBottom : this.frame.getBoundingClientRect().top;
-        const clear = below ? 3 : 0;
         // The book's own Ruby already fills the band over the letters.
-        const fit = fitRuby({ space: nativeRubies.size ? 0 : Math.min(0, this.rubyGap),
-            size: parseFloat(rubyStyle.fontSize), family: rubyStyle.fontFamily, clear,
-            above: below ? previousBottom - previousInk : 0, word: Number.isFinite(overWord) ? overWord : 0 });
-        this.rubyDrop = fit.drop; this.rubyInset = fit.inset;
+        const fit = fitRuby({
+            space: nativeRubies.size ? Math.max(0, this.rubyGap) : this.rubyGap,
+            wordSize,
+            family: rubyStyle.fontFamily || article.fontFamily,
+            boxGap: top - ceiling,
+            above: below ? previousBottom - previousInk : 0,
+            word: nativeRubies.size ? 0 : (Number.isFinite(overWord) ? overWord : 0),
+            hasLineAbove: below,
+            hasNotes: true,
+            allowReserve: true,
+        });
+        this.rubySize = fit.size; this.rubyDrop = fit.drop; this.rubyInset = fit.inset;
         // Measured on this line before the spacer moves it; the reach stays the same after.
-        const lift = Math.max(0, rect.top - top + rubyHeight - fit.drop);
-        const room = Math.max(0, ceiling + clear - neededTop - fit.tighten) + Math.max(0, this.rubyGap);
-        this.ruby.style.setProperty("--command-room", `${Math.max(0, neededTop + fit.drop + room - ceiling)}px`);
+        const lift = Math.max(0, rect.top - top + fit.height - fit.drop);
+        const room = fit.room;
+        this.ruby.style.setProperty("--command-room", `${fit.commandRoom}px`);
         if (room > .5) {
             const strut = document.createElement("span"); strut.className = "book-ruby-space";
             strut.dataset.bookFeedback = ""; strut.dataset.bookAnnotation = ""; strut.setAttribute("aria-hidden", "true");
@@ -245,8 +248,9 @@ export class BookFeedbackView {
     layout(spans, visible, reserve = true, gap = 0) {
         if (wordAligned(this.model.inputKind)) { visible = false; reserve = false; }
         this.rubyGap = gap;
-        if (!reserve) this.rubyDrop = this.rubyInset = this.rubyLift = 0;
+        if (!reserve) this.rubyDrop = this.rubyInset = this.rubyLift = this.rubySize = 0;
         this.reserveLine(spans, reserve);
+        if (this.rubySize) this.ruby.style.fontSize = `${this.rubySize}px`;
         const annotation = visible && this.model.annotation;
         const word = annotation?.word;
         const node = word && spans[Math.max(word.start, Math.min(annotation.anchor, word.end - 1))];
@@ -260,7 +264,8 @@ export class BookFeedbackView {
                 this.key = key;
                 renderRubyAnnotation(this.ruby, annotation, { mode: this.model.mode, document });
             }
-            const rubyHeight = this.ruby.getBoundingClientRect().height;
+            const rubyRect = this.ruby.getBoundingClientRect();
+            const rubyHeight = rubyRect.height;
             const originalRuby = node.closest("ruby");
             const rect = node.getBoundingClientRect();
             // Find the whole visual word fragment, including split inline styles.
@@ -269,7 +274,29 @@ export class BookFeedbackView {
             const bounds = this.layer.getBoundingClientRect(), a = first.getBoundingClientRect(), b = last.getBoundingClientRect();
             let rubyTop = a.top;
             for (const rt of originalRuby?.querySelectorAll("rt") || []) rubyTop = Math.min(rubyTop, rt.getBoundingClientRect().top);
-            this.ruby.style.left = `${(a.left + b.right) / 2 - bounds.left}px`;
+            let nextLeft = null, nextRight = null;
+            const multiStroke = !annotation.command && this.ruby.querySelectorAll(".ruby-stroke").length > 1;
+            if (multiStroke) {
+                const nextWord = this.model.words.find(item => item.start >= word.end && item.kind === "word");
+                if (nextWord) {
+                    const nextFrag = spans.slice(nextWord.start, nextWord.end).filter(span => Math.abs(span.getBoundingClientRect().top - rect.top) < 2);
+                    if (nextFrag.length) {
+                        nextLeft = nextFrag[0].getBoundingClientRect().left;
+                        nextRight = nextFrag.at(-1).getBoundingClientRect().right;
+                    }
+                }
+            }
+            const minLeft = (this.viewport.parentElement?.getBoundingClientRect?.().left ?? bounds.left) + 4;
+            const shiftX = alignRubyX({
+                wordLeft: a.left,
+                wordRight: b.right,
+                rubyWidth: rubyRect.width,
+                nextLeft,
+                nextRight,
+                minLeft,
+                multiStroke,
+            });
+            this.ruby.style.left = `${(a.left + b.right) / 2 + shiftX - bounds.left}px`;
             this.ruby.style.top = `${rubyTop - bounds.top - rubyHeight + (this.rubyDrop || 0)}px`;
         }
     }

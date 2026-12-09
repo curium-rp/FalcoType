@@ -245,6 +245,9 @@ export function initBookTyping({ command, reportPractice, setStatus, waitForConn
             ctx.renderer.clear();
             ctx.overlays.reset();
         },
+        get runActive() {
+            return !!(ctx.run && ctx.run.started !== null && ctx.run.finished === null && ctx.run.pausedAt === null && !ctx.manualPaused);
+        },
         dispose() {
             if (ctx.disposed) return;
             api.active(false); ctx.disposed = true;

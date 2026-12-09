@@ -354,7 +354,7 @@ export async function openLapwingDrill({ file, page, section, label }) {
   }
   closeLapwingBook();
   showLapwingBookReturn({ group: hit.chapter.group_name, lesson: hit.drill.name, page, section, label });
-  openLesson(hit.chapter.group_name, hit.drill.name, true);
+  openLesson(hit.chapter.group_name, hit.drill.name, true, { fromBook: true });
 }
 
 export function onLapwingClick(event) {

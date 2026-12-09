@@ -164,6 +164,10 @@ class View(Zone):
     """View menu, both modes."""
     clock: bool = _bool(True)
     live_scores: bool = _bool(True)
+    # Current word / stroke label on the board. top: in the empty number-bar row
+    # (or above the board when # is shown / Text / QWERTY); below: under
+    # alternative strokes; off: hidden.
+    current_stroke: Literal["off", "top", "below"] = "top"
     # Other outlines under the board. compact: the part being typed, one per next
     # stroke, at most 4; all: every outline of every part left; off: none.
     alternative_strokes: Literal["off", "compact", "all"] = "compact"
@@ -188,6 +192,26 @@ class Voice(Zone):
     pause_colon: int = _int(400, 0, 2000)
     pause_semicolon: int = _int(400, 0, 2000)
     behavior_n: int = _int(0, 0, 2000)
+
+
+class LapwingBook(Zone):
+    """Lapwing for Beginners book: last reading place and reader preferences."""
+    pinned: bool = _bool(True)  # Pinned on top of Practice's Library (Lapwing theory).
+    page: str = Field(default="", max_length=200)
+    label: str = Field(default="", max_length=200)
+    percent: float = _float(0.0, 0.0, 100.0)
+    theme: Literal["auto", "light", "rust", "coal", "navy", "ayu"] = "auto"
+    zoom: int = _int(100, 50, 200, multiple_of=10)
+    width: Literal[560, 650, 750, 850, 960, 1080, 1200, 1400, "full"] = 750
+    chapters_pinned: bool = _bool(False)
+    toc_pinned: bool = _bool(False)
+    # Drill opened from the book (#practiceBookReturn): survives restart, cleared when
+    # another lesson or a sidebar pick replaces it.
+    return_group: str = Field(default="", max_length=400)
+    return_lesson: str = Field(default="", max_length=400)
+    return_page: str = Field(default="", max_length=200)
+    return_section: str = Field(default="", max_length=200)
+    return_label: str = Field(default="", max_length=200)
 
 
 # ---- activity: each Practice activity's last state, the minimum save ----
@@ -399,6 +423,7 @@ ZONES: dict[str, type[Zone]] = {
     "app.view": View,
     "app.theme": Theme,
     "app.voice": Voice,
+    "app.lapwing_book": LapwingBook,
     "activity.drill": LessonPick,
     "activity.english": EnglishPick,
     "practice.text": Text,

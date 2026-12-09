@@ -4,20 +4,92 @@ import { applyStenoSuffix, applyCase } from "./orthography.js";
 import { applyStenoKeyCommands } from "./commands.js";
 import { englishOrthographyRank } from "./english-wordlist.js";
 const segmenter = new Intl.Segmenter(undefined, { granularity: "grapheme" });
-const helperCharacters = text => [...segmenter.segment(String(text ?? "").normalize("NFC"))].map(part => part.segment);
+// Printable ASCII + LF/Tab is already NFC and every code unit is one grapheme
+// (CR is excluded because CRLF is a single grapheme).
+function isSimpleAscii(text) {
+    for (let i = 0; i < text.length; i++) {
+        const c = text.charCodeAt(i);
+        if ((c < 0x20 || c > 0x7E) && c !== 0x0A && c !== 0x09) return false;
+    }
+    return true;
+}
+export function stenoGraphemeLength(text) {
+    const s = String(text ?? "");
+    if (!s) return 0;
+    if (isSimpleAscii(s)) return s.length;
+    let count = 0;
+    for (const _ of segmenter.segment(s.normalize("NFC"))) count++;
+    return count;
+}
+const helperCharacters = text => {
+    const s = String(text ?? "");
+    if (!s) return [];
+    if (isSimpleAscii(s)) return s.split("");
+    return [...segmenter.segment(s.normalize("NFC"))].map(part => part.segment);
+};
 // Plover treats punctuation and adjoining word text as separate word fragments.
 const wordPattern = /(?:\d+(?:[.,]\d+)+|['\p{L}\p{N}_]+[-\p{L}\p{N}_']*|[^\p{L}\p{N}_\s]+)\s*/gu;
-const wordBoundary = text => /^\s|\s$/u.test(text) || [...text.matchAll(wordPattern)].length > 1;
+function isSimpleAsciiWord(text) {
+    const len = text.length;
+    if (!len) return false;
+    const c0 = text.charCodeAt(0);
+    // First char must be [A-Za-z0-9'_] (not '-').
+    if (!((c0 >= 97 && c0 <= 122) || (c0 >= 65 && c0 <= 90) || (c0 >= 48 && c0 <= 57) || c0 === 39 || c0 === 95)) return false;
+    for (let i = 1; i < len; i++) {
+        const c = text.charCodeAt(i);
+        if (!((c >= 97 && c <= 122) || (c >= 65 && c <= 90) || (c >= 48 && c <= 57) || c === 39 || c === 95 || c === 45)) return false;
+    }
+    return true;
+}
+function isAsciiSpace(code) { return code === 32 || code === 10 || code === 13 || code === 9 || code === 11 || code === 12; }
+function endsWithSpace(text) {
+    const len = text.length;
+    if (!len) return false;
+    const c = text.charCodeAt(len - 1);
+    if (c < 128) return isAsciiSpace(c);
+    return /\s$/u.test(text);
+}
+function startsWithSpace(text) {
+    if (!text.length) return false;
+    const c = text.charCodeAt(0);
+    if (c < 128) return isAsciiSpace(c);
+    return /^\s/u.test(text);
+}
+const wordBoundary = text => {
+    if (!text) return false;
+    if (startsWithSpace(text) || endsWithSpace(text)) return true;
+    if (isSimpleAsciiWord(text)) return false;
+    wordPattern.lastIndex = 0;
+    if (!wordPattern.exec(text)) return false;
+    return wordPattern.exec(text) !== null;
+};
 const lastWord = text => {
-    const match = [...text.matchAll(wordPattern)].at(-1);
-    return match && !/\s$/u.test(match[0]) ? match : null;
+    if (!text || endsWithSpace(text)) return null;
+    if (isSimpleAsciiWord(text)) return { 0: text, index: 0 };
+    wordPattern.lastIndex = 0;
+    let match = null, next;
+    while ((next = wordPattern.exec(text)) !== null) match = next;
+    return match && !endsWithSpace(match[0]) ? match : null;
 };
 const textCase = (text, mode) => {
     if (mode !== "upper") return applyCase(text, mode);
-    const first = [...text.matchAll(wordPattern)][0];
+    if (isSimpleAsciiWord(text)) return text.toUpperCase();
+    wordPattern.lastIndex = 0;
+    const first = wordPattern.exec(text);
     return first?.index === 0 ? first[0].toUpperCase() + text.slice(first[0].length) : text;
 };
 const freeze = value => { if (value && typeof value === "object" && !Object.isFrozen(value)) { Object.values(value).forEach(freeze); Object.freeze(value); } return value; };
+const EMPTY_OPS = Object.freeze([]);
+const INVALID_ENTRY = freeze({ supported: false, reason: "invalid_translation", ops: [] });
+const UNDO_ENTRY = freeze({ supported: true, undo: true, ops: [], text: "" });
+const DELETED_ENTRY = freeze({ supported: false, reason: "deleted_translation", ops: [] });
+const EMPTY_ENTRY = freeze({ supported: false, reason: "empty_translation", ops: [] });
+const MACRO_ENTRIES = Object.freeze({
+    "{*}": freeze({ supported: true, macro: "toggle-star", ops: [], text: "" }),
+    "=retro_toggle_asterisk": freeze({ supported: true, macro: "toggle-star", ops: [], text: "" }),
+    "{*+}": freeze({ supported: true, macro: "repeat", ops: [], text: "" }),
+    "=repeat_last_stroke": freeze({ supported: true, macro: "repeat", ops: [], text: "" }),
+});
 // Plover meta syntax, not theory-specific chords. The live Book translator and
 // Helper trials consume this same map; dictionary/custom ownership chooses the
 // outline (Lapwing's KPA* and R*R are combinations of these operations).
@@ -51,26 +123,52 @@ const operationsOf = entry => [...new Set([...(entry.meta_operations || []), ...
 /** Parse only text/formatting semantics we can evaluate. Unknown keyboard,
  * plugin and mode commands stay visible as unsupported effective entries. */
 export function parseStenoTranslation(raw) {
-    if (typeof raw !== "string" || raw.length > 65536) return freeze({ supported: false, reason: "invalid_translation", ops: [] });
-    const macroName = raw.startsWith("=") && raw.endsWith(":") ? raw.slice(0, -1) : raw;
-    if (macroName === "=undo") return freeze({ supported: true, undo: true, ops: [], text: "" });
-    // plover-last-translation: =repeat_last_translation[:N], N translations (default 1).
-    const repeat = /^=repeat_last_translation(?::([^,]*).*)?$/u.exec(raw);
-    if (repeat) return freeze({ supported: true, macro: "repeat-translation", count: Math.max(1, Number.parseInt(repeat[1], 10) || 1), ops: [], text: "" });
-    const macro = { "{*}": "toggle-star", "=retro_toggle_asterisk": "toggle-star",
-        "{*+}": "repeat", "=repeat_last_stroke": "repeat" }[macroName];
-    if (macro) return freeze({ supported: true, macro, ops: [], text: "" });
-    if (macroName === "=retro_delete_space") raw = "{*!}";
-    if (macroName === "=retro_insert_space") raw = "{*?}";
-    if (/^\{plover:deleted\}$/iu.test(raw)) return freeze({ supported: false, reason: "deleted_translation", ops: [] });
-    if (raw === "") return freeze({ supported: false, reason: "empty_translation", ops: [] });
-    const isMacro = /^=\w+(?::|$)/u.test(raw);
+    if (typeof raw !== "string" || raw.length > 65536) return INVALID_ENTRY;
+    if (raw === "") return EMPTY_ENTRY;
+    const c0 = raw.charCodeAt(0);
+    if (c0 === 61) { // '='
+        const macroName = raw.charCodeAt(raw.length - 1) === 58 ? raw.slice(0, -1) : raw;
+        if (macroName === "=undo") return UNDO_ENTRY;
+        // plover-last-translation: =repeat_last_translation[:N], N translations (default 1).
+        const repeat = /^=repeat_last_translation(?::([^,]*).*)?$/u.exec(raw);
+        if (repeat) return Object.freeze({ supported: true, macro: "repeat-translation", count: Math.max(1, Number.parseInt(repeat[1], 10) || 1), ops: EMPTY_OPS, text: "" });
+        if (Object.hasOwn(MACRO_ENTRIES, macroName)) return MACRO_ENTRIES[macroName];
+        if (macroName === "=retro_delete_space") raw = "{*!}";
+        else if (macroName === "=retro_insert_space") raw = "{*?}";
+    } else if (c0 === 123) { // '{'
+        if (Object.hasOwn(MACRO_ENTRIES, raw)) return MACRO_ENTRIES[raw];
+        if (raw.length === 16 && /^\{plover:deleted\}$/iu.test(raw)) return DELETED_ENTRY;
+    } else {
+        // Fast path for ordinary literal words (90%+ of dictionary entries):
+        // no braces/backslashes, not all digits (and no non-ASCII decimal digits).
+        let hasSpecial = false, allDigits = true, nonAscii = false;
+        for (let i = 0; i < raw.length; i++) {
+            const c = raw.charCodeAt(i);
+            if (c === 123 || c === 125 || c === 92) { hasSpecial = true; break; }
+            if (c >= 128) nonAscii = true;
+            else if (c < 48 || c > 57) allDigits = false;
+        }
+        if (!hasSpecial) {
+            if (allDigits && (!nonAscii || /^\p{Decimal_Number}+$/u.test(raw))) {
+                const op = Object.freeze({ type: "text", text: raw, glue: true });
+                return Object.freeze({ supported: true, ops: Object.freeze([op]), text: raw });
+            }
+            let start = 0, end = raw.length;
+            while (start < end && raw.charCodeAt(start) === 32) start++;
+            while (end > start && raw.charCodeAt(end - 1) === 32) end--;
+            const text = start === 0 && end === raw.length ? raw : raw.slice(start, end);
+            const ops = text ? Object.freeze([Object.freeze({ type: "text", text })]) : EMPTY_OPS;
+            return Object.freeze({ supported: true, reason: null, ops, text });
+        }
+    }
+    const isMacro = raw.charCodeAt(0) === 61 && /^=\w+(?::|$)/u.test(raw);
     if (/^\p{Decimal_Number}+$/u.test(raw)) return freeze({ supported: true, ops: [{ type: "text", text: raw, glue: true }], text: raw });
     // Most dictionary entries are literal words. Preserve the tokenizer's ASCII
     // space trimming while avoiding meta parsing for these ordinary entries.
     if (raw && !isMacro && !/[{}\\]/u.test(raw)) {
         const text = raw.replace(/^ +| +$/gu, "");
-        return freeze({ supported: true, reason: null, ops: text ? [{ type: "text", text }] : [], text });
+        const ops = text ? Object.freeze([Object.freeze({ type: "text", text })]) : EMPTY_OPS;
+        return Object.freeze({ supported: true, reason: null, ops, text });
     }
     const ops = []; let text = "", unsupported = "";
     const tokens = raw.match(/(?:\\[{}]|[^{}])+|\{(?:\\[{}]|[^{}])*\}/g) || [];
@@ -145,7 +243,7 @@ export function parseStenoTranslation(raw) {
 // Treating a raw outline as a dictionary literal (e.g. after {>}) changes its
 // displayed keys and can make Helper certify the wrong text.
 export function parseStenoRawStroke(outline) {
-    return freeze({ supported: true, text: outline, ops: [{ type: "raw", text: outline }] });
+    return Object.freeze({ supported: true, text: outline, ops: Object.freeze([Object.freeze({ type: "raw", text: outline })]) });
 }
 
 const preparedFormats = new WeakSet();
@@ -160,24 +258,38 @@ export function prepareStenoFormat(context = {}) {
 export function initialStenoFormat(context = {}) {
     if (preparedFormats.has(context)) return { ...context };
     // resolve() passes its normalized format state back through evaluate().
-    const text = String(context.before ?? context.text ?? "").normalize("NFC");
-    const editable = context.editable_start ?? helperCharacters(text).length;
-    if (!Number.isSafeInteger(editable) || editable < 0 || editable > helperCharacters(text).length) throw new TypeError("Invalid helper edit boundary");
+    const rawText = String(context.before ?? context.text ?? "");
+    const text = !rawText || isSimpleAscii(rawText) ? rawText : rawText.normalize("NFC");
+    const charLen = !text ? 0 : isSimpleAscii(text) ? text.length : stenoGraphemeLength(text);
+    const editable = context.editable_start ?? charLen;
+    if (!Number.isSafeInteger(editable) || editable < 0 || editable > charLen) throw new TypeError("Invalid helper edit boundary");
     if (context.case_next && !["cap", "lower", "upper"].includes(context.case_next)) throw new TypeError("Unsupported helper case mode");
     if (context.case_mode && !["caps", "lower", "title"].includes(context.case_mode)) throw new TypeError("Unsupported persistent case mode");
-    const previousWord = lastWord(text);
+    const needPreviousWord = context.word === undefined || context.word_start === undefined;
+    const previousWord = needPreviousWord && text ? lastWord(text) : null;
     return { text, attach_next: !!context.attach_next, word_finished: context.word_finished ?? !context.attach_next, orthography: context.orthography !== false, glue: !!context.glue, case_next: context.case_next || null, upper_carry: !!context.upper_carry, editable_start: editable,
         word: context.word ?? previousWord?.[0] ?? "", word_start: context.word_start ?? previousWord?.index ?? text.length,
         case_mode: context.case_mode || null, space_char: context.space_char ?? " ",
         ...(context.lookup_prefix ? { lookup_prefix: context.lookup_prefix.map(row => [...row]) } : {}) };
 }
 function applyEntry(format, entry, known) {
-    const state = { ...format }; let carry = false;
     if (!entry.supported) return { supported: false, reason: entry.reason };
-    const canEdit = index => helperCharacters(state.text.slice(0, index)).length >= state.editable_start;
+    // Fast path for the common case: a single literal text op with default formatting state.
+    if (entry.ops.length === 1 && !format.case_mode && format.space_char === " " && !format.case_next && !format.upper_carry && !format.attach_next) {
+        const op = entry.ops[0];
+        if (op.type === "text" && !op.left && !op.right && !op.glue && !op.suffix && !op.sentence && !op.key_combo) {
+            return { supported: true, format: applyPlainTextOp(format, op.text) };
+        }
+    }
+    const state = { ...format }; let carry = false;
+    const canEdit = index => {
+        if (state.editable_start === 0) return true;
+        if (index === 0) return false;
+        return stenoGraphemeLength(state.text.slice(0, index)) >= state.editable_start;
+    };
     for (const op of entry.ops) {
         if (op.type === "raw") {
-            const gap = state.text && !/\s$/u.test(state.text) && !state.attach_next ? state.space_char : "";
+            const gap = state.text && !endsWithSpace(state.text) && !state.attach_next ? state.space_char : "";
             state.word_start = state.text.length + gap.length; state.word = op.text;
             state.text += gap + op.text;
             state.case_next = null; state.attach_next = false; state.glue = false; state.upper_carry = false;
@@ -210,7 +322,9 @@ function applyEntry(format, entry, known) {
             state.attach_next = true; state.word_finished = false; state.orthography = false; state.case_next = null; state.glue = false; continue;
         }
         if (op.type === "retro_case") {
-            const match = [...state.text.matchAll(wordPattern)].at(-1);
+            wordPattern.lastIndex = 0;
+            let match = null, next;
+            while ((next = wordPattern.exec(state.text)) !== null) match = next;
             if (!match || !canEdit(match.index)) return { supported: false, reason: "edit_boundary" };
             state.text = state.text.slice(0, match.index) + applyCase(match[0], op.mode); continue;
         }
@@ -221,18 +335,18 @@ function applyEntry(format, entry, known) {
         const left = op.left || state.attach_next || op.glue && state.glue;
         const mode = state.case_next || (left && state.upper_carry ? "upper" : null);
         const render = value => {
-            value = textCase(value, mode);
+            if (mode) value = textCase(value, mode);
             if (state.case_mode === "caps") value = value.toUpperCase();
             else if (state.case_mode === "lower") value = value.toLowerCase();
             else if (state.case_mode === "title") {
                 if (!left) value = value.split(" ").map(word => applyCase(word.toLowerCase(), "cap")).join(" ");
                 if (mode === "lower") value = applyCase(value, "lower");
             }
-            return value.replaceAll(" ", state.space_char);
+            return state.space_char === " " ? value : value.replaceAll(" ", state.space_char);
         };
         let value = op.text;
         const previousWord = state.word, previousStart = state.word_start, glued = op.glue && state.glue;
-        const needsSpace = state.text && !/\s$/u.test(state.text) && !left && !/^\s/u.test(value);
+        const needsSpace = state.text && !endsWithSpace(state.text) && !left && !startsWithSpace(value);
         const continuesWord = !carry && (op.left || op.right && state.attach_next) || glued;
         let lexical = (continuesWord ? previousWord : "") + value;
         let wordStart = state.text.length + (needsSpace ? state.space_char.length : 0);
@@ -268,7 +382,7 @@ function applyEntry(format, entry, known) {
         // A word that starts inside the previous word's text (letters attached
         // to untranslated -RPBGT start at R) starts that far into its rendering.
         state.word_start = !lexicalWord ? state.text.length : lexicalWord.index < lexicalFrom ? wordStart + lexicalWord.index :
-            renderedStart + render(lexical.slice(lexicalFrom, lexicalWord.index)).length;
+            renderedStart + (lexicalWord.index === lexicalFrom ? 0 : render(lexical.slice(lexicalFrom, lexicalWord.index)).length);
         state.upper_carry = mode === "upper" && !wordBoundary(textCase(value, mode));
         state.attach_next = !!op.right; state.glue = !!op.glue;
         state.word_finished = !op.right;
@@ -278,6 +392,77 @@ function applyEntry(format, entry, known) {
         carry = false;
     }
     return { supported: true, format: state };
+}
+
+function applyPlainTextOp(format, value) {
+    const prevText = format.text;
+    let nextText, renderedStart;
+    if (!prevText.length) {
+        nextText = value;
+        renderedStart = 0;
+    } else if (value && !endsWithSpace(prevText) && !startsWithSpace(value)) {
+        renderedStart = prevText.length + 1;
+        nextText = prevText + " " + value;
+    } else {
+        renderedStart = prevText.length;
+        nextText = prevText + value;
+    }
+    let word, word_start;
+    if (isSimpleAsciiWord(value)) {
+        word = value;
+        word_start = renderedStart;
+    } else {
+        const lexicalWord = lastWord(value);
+        word = lexicalWord ? lexicalWord[0] : "";
+        word_start = !lexicalWord ? nextText.length : renderedStart + lexicalWord.index;
+    }
+    if (format.lookup_prefix) {
+        return {
+            text: nextText, attach_next: false, word_finished: true, orthography: true, glue: false,
+            case_next: null, upper_carry: false, editable_start: format.editable_start,
+            word, word_start, case_mode: null, space_char: " ", lookup_prefix: format.lookup_prefix,
+        };
+    }
+    return {
+        text: nextText, attach_next: false, word_finished: true, orthography: true, glue: false,
+        case_next: null, upper_carry: false, editable_start: format.editable_start,
+        word, word_start, case_mode: null, space_char: " ",
+    };
+}
+
+/** Advance a live formatting state by a raw (untranslated) outline without allocating an entry. */
+export function stepStenoRawFormat(format, rawText) {
+    const prevText = format.text;
+    const gap = prevText.length > 0 && !endsWithSpace(prevText) && !format.attach_next ? format.space_char : "";
+    const word_start = prevText.length + gap.length;
+    const text = gap ? prevText + gap + rawText : prevText + rawText;
+    if (format.lookup_prefix) {
+        return {
+            text, attach_next: false, word_finished: true, orthography: true, glue: false,
+            case_next: null, upper_carry: false, editable_start: format.editable_start,
+            word: rawText, word_start, case_mode: format.case_mode, space_char: format.space_char,
+            lookup_prefix: format.lookup_prefix,
+        };
+    }
+    return {
+        text, attach_next: false, word_finished: true, orthography: true, glue: false,
+        case_next: null, upper_carry: false, editable_start: format.editable_start,
+        word: rawText, word_start, case_mode: format.case_mode, space_char: format.space_char,
+    };
+}
+
+/** Advance a live formatting state by a single parsed entry (O(1) step, zero wrapper allocation). */
+export function stepStenoFormat(format, entry, known = englishOrthographyRank) {
+    if (entry.supported && entry.ops.length === 1) {
+        const op = entry.ops[0];
+        if (op.type === "text" && !op.left && !op.right && !op.glue && !op.suffix && !op.sentence && !op.key_combo &&
+            !format.case_mode && format.space_char === " " && !format.case_next && !format.upper_carry && !format.attach_next) {
+            return applyPlainTextOp(format, op.text);
+        }
+        if (op.type === "raw") return stepStenoRawFormat(format, op.text);
+    }
+    const result = applyEntry(format, entry, known);
+    return result.supported ? result.format : format;
 }
 
 // The translation layer calls this before inserting a retro macro. The returned
@@ -355,6 +540,7 @@ export function formatStenoSequence(translations, context = {}, { known = englis
 
 export const bookStenoFormatter = Object.freeze({
     profile: "book", parse: parseStenoTranslation, sequence: formatStenoSequence,
+    initial: initialStenoFormat, step: stepStenoFormat, stepRaw: stepStenoRawFormat, graphemeLength: stenoGraphemeLength,
     raw: parseStenoRawStroke,
     orthographyRank: englishOrthographyRank, retro: prepareStenoRetro,
     capabilities: Object.freeze(["text", "attachment", "attach", "glue", "suffix", "case", "undo", "sentence-case", "explicit-space", "newline", "carry-case", "retro-case", "retro-space", "mode", "reset", "word-end"]),

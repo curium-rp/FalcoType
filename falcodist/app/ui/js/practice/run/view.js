@@ -1,13 +1,13 @@
 // Drawing the run: words, letters, Ruby, blur, caret, hints, stroke board and stats.
 import { state } from "../../core/state.js";
-import { alternativeParts } from "../../steno/ranking.js";
+import { alternativeParts, helperBoardAlternatives } from "../../steno/ranking.js";
 import { alternativeStrokesMode } from "../../steno-app/alt-strokes-menu.js";
 import { renderRubyAnnotation } from "../../steno/ruby.js";
-import { emptyOverText, emptyUnderText, fitRuby } from "../../core/ruby-fit.js";
+import { alignRubyX, emptyOverText, emptyUnderText, fitRuby } from "../../core/ruby-fit.js";
 import { stopPromptPrecache } from "../../reader/tts.js";
 import { getZone } from "../../core/settings-zones.js";
 import { hasRawStenoStream } from "../../steno-app/steno-engine.js";
-import { renderStenoBoard } from "../../steno-app/steno-board.js";
+import { describeHelperBoardStep, renderStenoBoard } from "../../steno-app/steno-board.js";
 import { resolveBoardHighlight, shouldRevealHint } from "../../steno/key-highlights.js";
 import { learningWindow, maskWordPreview, renderLearningLine } from "../learning/learning-view.js";
 import { formatAccuracy, formatWpm, wpm } from "../../shared/run-metrics.js";
@@ -150,17 +150,13 @@ function drawMaterial() {
     const bad = split.unmatchedActual || practice.miss;
     const english = englishLive();
     const { input_ruby, ruby_gap } = feedback();
-    // The room is there before Ruby shows, so the first stroke moves nothing.
-    const roomForRuby = input_ruby && !english;
-    host.classList.toggle("has-ruby-room", roomForRuby);
-    host.style.setProperty("--ruby-space", `${roomForRuby ? Math.max(0, ruby_gap) : 0}px`);
-    const fit = practiceRubyFit(host, roomForRuby ? ruby_gap : 0);
-    host.style.setProperty("--ruby-tight", `${fit.tighten}px`);
-    host.style.setProperty("--ruby-drop", `${fit.drop}px`);
-    rubyInset = fit.inset;
+    // Ruby only appears with a raw steno stream; reserve space only when it can show.
+    const roomForRuby = input_ruby && !english && hasRawStenoStream();
     if (english) practice.index = englishText.currentIndex;
     if (practice.learn && !english) {
+        applyPracticeRuby(host, roomForRuby, ruby_gap, false);
         renderLearningMaterial(host, split, bad, parked);
+        alignPracticeRuby(host);
         renderStrokeTip();
         syncPromptPrecache();
         return;
@@ -202,6 +198,8 @@ function drawMaterial() {
             return;
         }
     }
+    // Fit Ruby into the existing ink gap (no line pushing).
+    applyPracticeRuby(host, roomForRuby, ruby_gap, currentLine >= 1);
     host.replaceChildren();
     packed.slice(0, limit).forEach((line) => {
         const row = document.createElement("div");
@@ -209,6 +207,7 @@ function drawMaterial() {
         line.forEach((word) => row.append(word));
         host.append(row);
     });
+    alignPracticeRuby(host);
     renderStrokeTip();
     syncPromptPrecache();
 }
@@ -283,18 +282,68 @@ function practiceRuby(highlight) {
 
 // Fitted to every character of the run, not the lines on screen, so no row moves as they scroll.
 let runCharacters = { phrases: null, length: 0, text: "" };
-function practiceRubyFit(host, space) {
-    if (space >= 0) return { tighten: 0, drop: 0, inset: 0 };
+let glyphHeightRatio = 1.2;
+function applyPracticeRuby(host, enabled, space, hasLineAbove) {
+    if (!enabled) {
+        host.style.removeProperty("--ruby-size");
+        host.style.setProperty("--ruby-drop", "0px");
+        rubyInset = 0;
+        return;
+    }
     const { phrases } = practice;
     if (runCharacters.phrases !== phrases || runCharacters.length !== phrases.length)
         runCharacters = { phrases, length: phrases.length, text: [...new Set(phrases.join(""))].join("") };
     const style = getComputedStyle(host), { text } = runCharacters;
-    return fitRuby({ space, size: parseFloat(style.fontSize) * .85, family: style.fontFamily, clear: 3,
-        above: emptyUnderText(style, text), word: emptyOverText(style, text) });
+    const fontSize = parseFloat(style.fontSize) || 26;
+    const lineHeight = parseFloat(style.lineHeight) || fontSize * 1.55;
+    const rawGap = parseFloat(style.getPropertyValue("--line-gap"));
+    const lineGap = Number.isFinite(rawGap) ? rawGap : .85;
+    const boxGap = hasLineAbove ? lineHeight + lineGap * fontSize - glyphHeightRatio * fontSize : Infinity;
+    const fit = fitRuby({
+        space,
+        wordSize: fontSize,
+        family: style.fontFamily,
+        boxGap,
+        above: hasLineAbove ? emptyUnderText(style, text) : 0,
+        word: emptyOverText(style, text),
+        hasLineAbove,
+        hasNotes: false,
+        allowReserve: false,
+    });
+    host.style.setProperty("--ruby-size", `${fit.size}px`);
+    host.style.setProperty("--ruby-drop", `${fit.drop}px`);
+    rubyInset = fit.inset;
 }
 
-// Ruby sits on the font's glyph box, which CSS cannot read: pass its height on, in em.
-function measureGlyphBox(host, probe) {
+// Smoothly clamp long multi-stroke Ruby so it stops expanding past 25% of the next word.
+function alignPracticeRuby(host) {
+    const word = host.querySelector(`.mt-word.is-current[data-index="${practice.index}"]`);
+    const rt = word?.querySelector("rt.ruby-feedback");
+    if (!rt) return;
+    const multiStroke = rt.querySelectorAll(".ruby-stroke").length > 1;
+    if (!multiStroke) { rt.style.removeProperty("--ruby-shift-x"); return; }
+    const wordRect = word.getBoundingClientRect(), rubyWidth = rt.getBoundingClientRect().width;
+    if (!wordRect.width || !rubyWidth) return;
+    const next = word.nextElementSibling;
+    const nextRect = next?.classList?.contains("mt-word") ? next.getBoundingClientRect() : null;
+    const sameLine = nextRect && Math.abs(nextRect.top - wordRect.top) < 4;
+    const canvas = document.getElementById("practiceCanvas");
+    const minLeft = canvas ? canvas.getBoundingClientRect().left + 4 : -Infinity;
+    const shift = alignRubyX({
+        wordLeft: wordRect.left,
+        wordRight: wordRect.right,
+        rubyWidth,
+        nextLeft: sameLine ? nextRect.left : null,
+        nextRight: sameLine ? nextRect.right : null,
+        minLeft,
+        multiStroke: true,
+    });
+    if (shift) rt.style.setProperty("--ruby-shift-x", `${shift}px`);
+    else rt.style.removeProperty("--ruby-shift-x");
+}
+
+// Ruby sits on the font's glyph box; measure its height in em for ink-gap math.
+function measureGlyphBox(probe) {
     const glyph = document.createElement("span");
     glyph.textContent = "x";
     // Inline in a block: as a flex item it would measure the line instead.
@@ -302,7 +351,7 @@ function measureGlyphBox(host, probe) {
     probe.append(glyph);
     const height = glyph.getBoundingClientRect().height;
     // Zero while Practice is hidden; the last measure stands.
-    if (height) host.style.setProperty("--glyph-height", String(height / parseFloat(getComputedStyle(glyph).fontSize)));
+    if (height) glyphHeightRatio = height / parseFloat(getComputedStyle(glyph).fontSize);
 }
 
 function packWordLines(host, indexes, makeWord, multiline) {
@@ -317,7 +366,7 @@ function packWordLines(host, indexes, makeWord, multiline) {
     const words = indexes.map((index) => makeWord(index));
     probe.append(...words);
     const widths = words.map((word) => word.offsetWidth + 8);
-    measureGlyphBox(host, probe);
+    measureGlyphBox(probe);
     probe.remove();
     const lines = [];
     let line = [];
@@ -367,9 +416,20 @@ function shouldShowStrokeTip() {
     });
 }
 
+const LOADING_STATUS_DELAY_MS = 200;
+let pendingBoardTimer = 0;
+let pendingBoardShown = false;
+
+function clearPendingBoardStatus() {
+    clearTimeout(pendingBoardTimer);
+    pendingBoardTimer = 0;
+    pendingBoardShown = false;
+}
+
 export function renderStrokeTip() {
     const phrase = currentPhrase();
     if (!phrase || practice.done || qwertyTyping()) {
+        clearPendingBoardStatus();
         renderStenoBoard({ empty: true });
         return;
     }
@@ -391,27 +451,64 @@ export function renderStrokeTip() {
     const graded = !!practice.miss && !practice.miss.picked && (!practice.miss.outline || info.list.includes(practice.miss.outline));
     const outline = graded ? practice.miss.outline : activeOutline();
     if (!shouldShowStrokeTip()) {
+        clearPendingBoardStatus();
         renderStenoBoard({ idle: true, presentation: fb.diagram });
         return;
     }
     // English on Steno: the word's own outlines are still coming (a fresh start, or
-    // new words after ESC). The board stays up, blank, rather than flash the
-    // stand-in (a fingerspelling) or vanish and come back.
+    // new words after ESC). Keep the blank board quiet for fast warm lookups and only
+    // show the loading status in the top/number-bar slot if it genuinely waits.
     if (info.pending) {
-        renderStenoBoard({ blank: true, presentation: fb.diagram, status: "Loading verified outlines…" });
+        if (!pendingBoardShown && !pendingBoardTimer) {
+            pendingBoardTimer = setTimeout(() => {
+                pendingBoardTimer = 0;
+                pendingBoardShown = true;
+                renderStrokeTip();
+            }, LOADING_STATUS_DELAY_MS);
+        }
+        renderStenoBoard({
+            blank: true,
+            presentation: fb.diagram,
+            status: pendingBoardShown ? "Loading verified outlines…" : "",
+        });
         return;
     }
+    clearPendingBoardStatus();
     practice.hintSeen ||= fb.diagram !== "off";
     const hasMiss = graded;
 
     // Other outlines still on the strokes typed, by the word's dictionary parts.
+    // English on Steno has verified HelperResolver paths, so it shares Book's
+    // exact tier, folded-suffix, command-step and hover-note logic.
     const typed = practice.partialStrokes, mode = alternativeStrokesMode();
-    // A phrasing system's outline (Jeff phrasing) is a phrase brief, with its border;
-    // Practice has no Phrase briefs setting, so its list works as Auto.
-    const row = (item) => ({ outline: item, steps: outlineParts(item), pieces: info.paths?.get(item)?.pieces ?? null,
-        ...(info.phrasing?.has(item) ? { brief: true } : {}) });
-    const alternatives = mode === "off" ? [] : alternativeParts(info.list.filter((item) => item !== outline &&
-        followsPath(typed, item) && outlineParts(item).length > typed.length).map(row), row(outline), typed.length, mode, { preference: multiStrokePreference() });
+    const selectedPath = info.paths?.get(outline) || null;
+    let alternatives = [];
+    let boardMeta = { label: phrase, hover: info.phrasing?.has(outline) ? "Phrasing brief" : "" };
+    if (selectedPath) {
+        const candidates = info.list.map((item) => info.paths.get(item)).filter(Boolean);
+        const choices = helperBoardAlternatives(candidates, selectedPath, {
+            step: typed.length,
+            typed,
+            mode,
+            preference: multiStrokePreference(),
+            phraseMode: "auto",
+            requireRemaining: true,
+        });
+        alternatives = mode !== "off" ? choices.words : [];
+        boardMeta = describeHelperBoardStep(selectedPath, {
+            step: practice.strokeStep,
+            word: phrase,
+            choices,
+            candidates,
+        });
+    } else if (mode !== "off") {
+        // A phrasing system's outline (Jeff phrasing) is a phrase brief, with its border;
+        // Practice has no Phrase briefs setting, so its list works as Auto.
+        const row = (item) => ({ outline: item, steps: outlineParts(item), pieces: null,
+            ...(info.phrasing?.has(item) ? { brief: true } : {}) });
+        alternatives = alternativeParts(info.list.filter((item) => item !== outline &&
+            followsPath(typed, item) && outlineParts(item).length > typed.length).map(row), row(outline), typed.length, mode, { preference: multiStrokePreference() });
+    }
     renderStenoBoard({
         ...resolveBoardHighlight({
             outline,
@@ -421,6 +518,8 @@ export function renderStrokeTip() {
         }),
         plain: outline || "xxx",
         presentation: fb.diagram,
+        label: boardMeta.label,
+        hover: boardMeta.hover,
         alts: alternatives,
         fingerspelled: info.fingerspelled,
         onPickAlt(alt) {

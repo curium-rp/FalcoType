@@ -46,7 +46,7 @@ lapwing_book_db = base_dir / "curriculum" / "lapwing-book.sqlite"
 # Release identity. Bump APP_VERSION with each GitHub release; the tag must lead
 # with the same numbers ("v1.0", "v-1.0") for the update notice to compare.
 APP_NAME = "FalcoType"
-APP_VERSION = "1.0.0"
+APP_VERSION = "1.1.0"
 RELEASES_API = "https://api.github.com/repos/curium-rp/FalcoType/releases/latest"
 
 # Ensure directories exist

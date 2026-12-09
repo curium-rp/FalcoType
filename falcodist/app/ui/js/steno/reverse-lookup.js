@@ -1,6 +1,6 @@
 import { parseStenoTranslation as parseHelperTranslation, parseStenoRawStroke, prepareStenoFormat as initialFormat, formatStenoSequence, stenoOperationsFor, prepareStenoRetro } from "./format.js";
 export { parseHelperTranslation };
-import { normalizeOutline, parseStrokeKeys, formatKeys, getNumberBarEntries, numberStrokeText } from "./keys.js";
+import { normalizeOutline, parseStrokeKeys, formatKeys, getNumberBarEntries, numberStrokeText, strokeToBits, bitsToStroke } from "./keys.js";
 import { helperOutlineKeyCount as keyCount, orderHelperPaths, phrasingBeaten, suggestedReverse } from "./ranking.js";
 import { abort, searchRoutes, sentenceEnd, paragraphStart } from "./route-search.js";
 import { isTaughtOutline, plainMark, lessonFoldsSuffixKeys } from "./lesson-outlines.js";
@@ -35,11 +35,205 @@ const canonical = canonicalText;
 const plainText = entry => !!entry.ops.length && entry.ops.every(op => op.type === "text" && !op.left && !op.right && !op.glue);
 // A step may change earlier text for a moment; only the finished outline must not.
 const passingReasons = new Set(["edit_boundary", "context_rewrite"]);
+const SUFFIX_BITS = [["-Z", 1 << 22], ["-D", 1 << 21], ["-S", 1 << 20], ["-G", 1 << 18]];
+const SUFFIX_MASK = (1 << 22) | (1 << 21) | (1 << 20) | (1 << 18);
+function popcount32(x) {
+    x = x - ((x >>> 1) & 0x55555555);
+    x = (x & 0x33333333) + ((x >>> 2) & 0x33333333);
+    return (((x + (x >>> 4)) & 0x0F0F0F0F) * 0x01010101) >>> 24;
+}
+function isAsciiOnly(s) {
+    for (let i = 0; i < s.length; i++) if (s.charCodeAt(i) >= 128) return false;
+    return true;
+}
+// Returns [stepCount, keyCount] for a normalized outline, or null if any stroke is invalid.
+function outlineMetrics(outline) {
+    if (!outline) return null;
+    const slash = outline.indexOf("/");
+    if (slash < 0) {
+        const bits = strokeToBits(outline);
+        return bits ? [1, popcount32(bits)] : null;
+    }
+    let start = outline.charCodeAt(0) === 47 ? 1 : 0;
+    let steps = 0, keys = 0;
+    while (start <= outline.length) {
+        const next = outline.indexOf("/", start);
+        const end = next < 0 ? outline.length : next;
+        const bits = strokeToBits(outline.slice(start, end));
+        if (!bits) return null;
+        steps++;
+        keys += popcount32(bits);
+        if (next < 0) break;
+        start = next + 1;
+    }
+    return steps ? [steps, keys] : null;
+}
+function outlineStepsCount(outline) {
+    let start = outline.charCodeAt(0) === 47 ? 1 : 0;
+    let count = 1;
+    for (let i = start; i < outline.length; i++) if (outline.charCodeAt(i) === 47) count++;
+    return count;
+}
+function outlineKeysSum(outline) {
+    const slash = outline.indexOf("/");
+    if (slash < 0) return popcount32(strokeToBits(outline));
+    let start = outline.charCodeAt(0) === 47 ? 1 : 0, keys = 0;
+    while (start <= outline.length) {
+        const next = outline.indexOf("/", start);
+        keys += popcount32(strokeToBits(outline.slice(start, next < 0 ? outline.length : next)));
+        if (next < 0) break;
+        start = next + 1;
+    }
+    return keys;
+}
+function matchesExactKey(entryText, key) {
+    if (entryText === key) return true;
+    const text = entryText.normalize("NFC");
+    if (text === key) return true;
+    const book = canonical(text, "book");
+    if (book === key) return true;
+    return punctuationKey(book, "strict") === key;
+}
+
+// Lazy view over shared `rawForward` + small override map (`extraRaw`) so
+// HelperResolver shares steno-dict's dictionary table instead of holding 155k
+// frozen record objects (~40 MB) in RAM.
+class ForwardIndex {
+    constructor(rawMap, extraRaw, invalidOutlines, sourcesDesc, aliasSources, extraOnlyCount) {
+        this.rawMap = rawMap;
+        this.extraRaw = extraRaw;
+        this.invalidOutlines = invalidOutlines;
+        this.sourcesDesc = sourcesDesc;
+        this.aliasSources = aliasSources;
+        this._size = rawMap.size - invalidOutlines.size + extraOnlyCount;
+        this.cache = new Map();
+    }
+    get size() { return this._size; }
+    has(outline) {
+        if (this.invalidOutlines.size && this.invalidOutlines.has(outline)) return false;
+        return this.extraRaw.has(outline) || this.rawMap.has(outline);
+    }
+    sourceOf(outline) {
+        const alias = this.aliasSources?.get(outline);
+        for (let i = 0; i < this.sourcesDesc.length; i++) {
+            const src = this.sourcesDesc[i];
+            if (alias && alias.order > src._order) return alias.name;
+            if (Object.hasOwn(src.entries, outline)) return src.name;
+        }
+        return alias ? alias.name : "dictionary";
+    }
+    get(outline) {
+        const hit = this.cache.get(outline);
+        if (hit !== undefined) return hit;
+        if (this.invalidOutlines.size && this.invalidOutlines.has(outline)) return undefined;
+        let raw, source;
+        const extra = this.extraRaw.get(outline);
+        if (extra !== undefined) {
+            if (extra.record) return extra.record;
+            raw = extra.raw; source = extra.source;
+        } else {
+            raw = this.rawMap.get(outline);
+            if (raw === undefined) return undefined;
+            source = this.sourceOf(outline);
+        }
+        const wordStart = outline.charCodeAt(0) === 47;
+        const steps = wordStart ? outline.slice(1).split("/") : (outline.indexOf("/") < 0 ? [outline] : outline.split("/"));
+        const record = freeze({
+            outline, steps, wordStart, raw, source,
+            key_count: outlineKeysSum(outline),
+            entry: parseHelperTranslation(raw),
+        });
+        if (this.cache.size >= 4096) this.cache.clear();
+        this.cache.set(outline, record);
+        return record;
+    }
+    *keys() {
+        for (const outline of this.rawMap.keys()) {
+            if (!this.invalidOutlines.size || !this.invalidOutlines.has(outline)) yield outline;
+        }
+        for (const outline of this.extraRaw.keys()) {
+            if (!this.rawMap.has(outline)) yield outline;
+        }
+    }
+    *values() {
+        for (const outline of this.keys()) {
+            const rec = this.get(outline);
+            if (rec) yield rec;
+        }
+    }
+    [Symbol.iterator]() { return this.entries(); }
+    *entries() {
+        for (const outline of this.keys()) {
+            const rec = this.get(outline);
+            if (rec) yield [outline, rec];
+        }
+    }
+}
+
+// Compact reverse table storing outline strings (bare string when 1 outline,
+// array when >1) and resolving records on demand via ForwardIndex.
+class LexemeView {
+    constructor(outlinesMap, forward) {
+        this.outlinesMap = outlinesMap;
+        this.forward = forward;
+        this.cache = new Map();
+    }
+    get size() { return this.outlinesMap.size; }
+    has(key) { return this.outlinesMap.has(key); }
+    get(key) {
+        const hit = this.cache.get(key);
+        if (hit !== undefined) return hit;
+        const val = this.outlinesMap.get(key);
+        if (val === undefined) return undefined;
+        let rows;
+        if (typeof val === "string") {
+            const rec = this.forward.get(val);
+            rows = rec ? [rec] : [];
+        } else {
+            rows = [];
+            for (let i = 0; i < val.length; i++) {
+                const rec = this.forward.get(val[i]);
+                if (rec) rows.push(rec);
+            }
+        }
+        if (this.cache.size >= 512) this.cache.clear();
+        this.cache.set(key, rows);
+        return rows;
+    }
+}
+
+// Case-sensitive exact lexeme view derived from LexemeView without storing a
+// duplicate ~12 MB Map of all 58k exact-case word arrays.
+class ExactLexemeView {
+    constructor(lexemes, exactSize) {
+        this.lexemes = lexemes;
+        this._size = exactSize;
+        this.cache = new Map();
+    }
+    get size() { return this._size; }
+    has(key) { return Boolean(this.get(key)); }
+    get(key) {
+        if (!this._size) return undefined;
+        const hit = this.cache.get(key);
+        if (hit !== undefined) return hit || undefined;
+        const rows = this.lexemes.get(key.toLowerCase());
+        if (!rows) return undefined;
+        const matched = [];
+        for (let i = 0; i < rows.length; i++) {
+            if (matchesExactKey(rows[i].entry.text, key)) matched.push(rows[i]);
+        }
+        const out = matched.length ? matched : null;
+        if (this.cache.size >= 512) this.cache.clear();
+        this.cache.set(key, out);
+        return out || undefined;
+    }
+}
+
 // The index build() derives from a dictionary snapshot. It never changes once
 // built, so every resolver of one snapshot shares it (Book and English-steno
 // Practice); each resolver keeps its own caches and jobs.
 const emptyIndex = () => ({ forward: new Map(), lexemes: new Map(), exactLexemes: new Map(), punctuationLexemes: new Map(),
-    prefixes: new Set(), writable: new Set(), commands: [], longest: 1, hasWordStarts: false });
+    prefixes: new Set(), writable: new Set(), commands: [], longest: 1, hasWordStarts: false, undoOutline: "*" });
 const INDEX_FIELDS = Object.keys(emptyIndex());
 const sharedIndexes = new WeakMap();
 // One build per snapshot. A waiter stops waiting on its own signal; the build
@@ -83,13 +277,14 @@ export class HelperResolver {
         const resolver = new HelperResolver(snapshot, options);
         try {
             resolver.indexSlot = await acquireIndex(snapshot, options);
-            Object.assign(resolver, resolver.indexSlot.index); resolver.sources = null; resolver.ready = true;
+            Object.assign(resolver, resolver.indexSlot.index); resolver.sources = null; resolver.sharedSnapshot = null; resolver.ready = true;
             return resolver;
         } catch (error) { resolver.dispose(); throw error; }
     }
     constructor(snapshot, { limits = {}, yieldControl = yieldTask, now = () => performance.now() } = {}) {
         if (!snapshot || !["lapwing", "plover"].includes(snapshot.theory) || !Number.isSafeInteger(snapshot.generation) || snapshot.generation < 0 || snapshot.complete === false) throw new TypeError("Helper dictionary unavailable");
         this.theory = snapshot.theory; this.generation = snapshot.generation; this.sources = snapshot.sources;
+        this.sharedSnapshot = snapshot.shared || null;
         this.providers = snapshot.theory === "lapwing" ? snapshot.providers || [] : [];
         this.symbolSystems = new Map(this.providers.filter(provider => provider.symbol_system).map(provider => [provider.name, provider.symbol_system]));
         this.phrasingSources = new Set(this.providers.filter(provider => provider.phrasing).map(provider => provider.name));
@@ -103,79 +298,206 @@ export class HelperResolver {
         let count = 0, deadline = performance.now() + 8;
         const checkpoint = () => ++count % 128 === 0 && performance.now() >= deadline;
         const cooperate = async () => { abort(signal); await this.yieldControl(); abort(signal); deadline = performance.now() + 8; };
-        const parsed = new Map(), strokeSizes = new Map();
-        const size = stroke => {
-            if (!strokeSizes.has(stroke)) strokeSizes.set(stroke, parseStrokeKeys(stroke)?.size ?? null);
-            return strokeSizes.get(stroke);
-        };
-        // Later sources win, including unsupported overrides. Reverse indexes
-        // are made only after effective forward ownership has been resolved.
+
         const sources = [...this.sources].sort((a, b) => (a.priority ?? 0) - (b.priority ?? 0));
-        for (const [sourceIndex, source] of sources.entries()) for (const rawOutline in source.entries) {
-            if (!Object.hasOwn(source.entries, rawOutline)) continue;
-            const raw = source.entries[rawOutline];
-            abort(signal);
-            const outline = normalizeOutline(rawOutline);
-            const wordStart = outline.startsWith("/"), steps = outline.split("/").slice(wordStart ? 1 : 0);
-            if (outline && steps.every(stroke => size(stroke) !== null) && (!this.forward.has(outline) || (source.prefer ?? sourceIndex > 0))) {
-                if (!parsed.has(raw)) parsed.set(raw, parseHelperTranslation(raw));
-                this.forward.set(outline, freeze({ outline, steps, wordStart, raw, source: source.name,
-                    key_count: steps.reduce((total, stroke) => total + size(stroke), 0), entry: parsed.get(raw) }));
+        const sourcesDesc = sources.map((src, order) => ({ name: src.name, entries: src.entries, _order: order })).reverse();
+        const shared = this.sharedSnapshot;
+        const canShareRaw = !!(shared?.rawForward && sources.every((s, idx) => (s.prefer ?? idx > 0) === (idx > 0)));
+        const rawMap = canShareRaw ? shared.rawForward : new Map();
+        const extraRaw = new Map();
+        const invalidOutlines = new Set();
+        let aliasSources = null;
+
+        if (canShareRaw) {
+            // Track any source keys whose normalized outline differs from raw key
+            // (e.g. "1-9" -> "#S-T") so lazy sourceOf() stays 100% accurate.
+            for (let order = 0; order < sources.length; order++) {
+                const source = sources[order];
+                for (const rawOutline in source.entries) {
+                    if (!Object.hasOwn(source.entries, rawOutline)) continue;
+                    const outline = normalizeOutline(rawOutline);
+                    if (outline && outline !== rawOutline) {
+                        if (!aliasSources) aliasSources = new Map();
+                        aliasSources.set(outline, { name: source.name, order });
+                    }
+                    if (checkpoint()) await cooperate();
+                }
             }
-            if (checkpoint()) await cooperate();
+            for (const outline of rawMap.keys()) {
+                if (!outlineMetrics(outline)) invalidOutlines.add(outline);
+                if (checkpoint()) await cooperate();
+            }
+        } else {
+            for (let sourceIndex = 0; sourceIndex < sources.length; sourceIndex++) {
+                const source = sources[sourceIndex];
+                const prefer = source.prefer ?? sourceIndex > 0;
+                for (const rawOutline in source.entries) {
+                    if (!Object.hasOwn(source.entries, rawOutline)) continue;
+                    abort(signal);
+                    const outline = normalizeOutline(rawOutline);
+                    if (outline && outlineMetrics(outline) && (!rawMap.has(outline) || prefer)) {
+                        rawMap.set(outline, source.entries[rawOutline]);
+                        if (outline !== rawOutline) {
+                            if (!aliasSources) aliasSources = new Map();
+                            aliasSources.set(outline, { name: source.name, order: sourceIndex });
+                        }
+                    }
+                    if (checkpoint()) await cooperate();
+                }
+            }
         }
+
         // The native English-stenotype number bar has a deterministic fallback.
         // A real dictionary entry, including an unsupported override, wins.
-        for (const [outline, raw] of Object.entries(this.theory === "plover" ? getNumberBarEntries() : {})) if (!this.forward.has(outline)) this.forward.set(outline,
-            freeze({ outline, steps: [outline], raw, source: "number-bar", key_count: keyCount(outline), entry: parseHelperTranslation(raw) }));
+        let extraOnlyCount = 0;
+        if (this.theory === "plover") {
+            const numEntries = getNumberBarEntries();
+            for (const outline in numEntries) {
+                if (!Object.hasOwn(numEntries, outline)) continue;
+                if (!rawMap.has(outline) || invalidOutlines.has(outline)) {
+                    extraRaw.set(outline, { raw: numEntries[outline], source: "number-bar" });
+                    extraOnlyCount++;
+                }
+            }
+        }
+
         // Generated ownership is resolved before indexing reverse text. A command
         // or empty generated mapping still shadows a lower-priority JSON word.
-        for (const [outline, row] of this.forward) {
-            const generated = this.generated(row.steps, parsed);
-            if (generated) this.forward.set(outline, generated);
-            if (checkpoint()) await cooperate();
-        }
-        for (const record of this.forward.values()) {
-            abort(signal);
-            if (record.wordStart) this.hasWordStarts = true;
-            this.longest = Math.max(this.longest, record.steps.length + (record.wordStart ? 1 : 0));
-            for (let i = 1; i < record.steps.length; i++) this.prefixes.add(record.steps.slice(0, i).join("/"));
-            if (record.entry.supported && !record.entry.undo && !record.entry.command && !record.entry.macro) {
-                const text = record.entry.text.normalize("NFC");
-                if (text) {
-                    if (/[\p{P}`]/u.test(text)) {
-                        const key = punctuationKey(canonical(text, "book"), "auto").toLowerCase();
-                        const rows = this.punctuationLexemes.get(key) || []; rows.push(record); this.punctuationLexemes.set(key, rows);
+        if (this.providers.length) {
+            const maxProvLen = Math.max(0, ...this.providers.map(p => p.longestKey || 1));
+            for (const outline of rawMap.keys()) {
+                if (invalidOutlines.size && invalidOutlines.has(outline)) continue;
+                const wordStart = outline.charCodeAt(0) === 47;
+                const sCount = outlineStepsCount(outline);
+                if (sCount <= maxProvLen) {
+                    const steps = wordStart ? outline.slice(1).split("/") : (sCount === 1 ? [outline] : outline.split("/"));
+                    const generated = this.generated(steps);
+                    if (generated) {
+                        extraRaw.set(outline, { raw: generated.raw, source: generated.source, record: generated });
                     }
-                    if (/^\s+$/u.test(text) && text.includes("\n")) this.commands.push(record);
-                    // Book normalizes whitespace for lookup. Keep the raw key
-                    // too; forward/context verification decides whether an
-                    // explicit separator really belongs in this target.
-                    // An in-word ’ is also kept as ' (punctuation.js), the form
-                    // Strict lookups ask for (Côte d’Ivoire).
-                    const book = canonical(text, "book"), folded = punctuationKey(book, "strict");
-                    for (const key of new Set([text.toLowerCase(), book.toLowerCase(), folded.toLowerCase()])) {
-                        if (!key) continue;
-                        const rows = this.lexemes.get(key) || []; rows.push(record); this.lexemes.set(key, rows);
-                        for (const character of key) this.writable.add(character);
-                    }
-                    for (const key of new Set([text, book, folded])) {
-                        if (!key) continue;
-                        const rows = this.exactLexemes.get(key) || []; rows.push(record); this.exactLexemes.set(key, rows);
-                    }
-                // A null command ({}: SKWR, TKAO*) does nothing, so it is never a
-                // hint. Typed, it still translates and is accepted.
-                } else if (!record.entry.ops.every(op => op.type === "reset")) this.commands.push(record);
+                }
+                if (checkpoint()) await cooperate();
             }
+        }
+
+        const forwardIndex = new ForwardIndex(rawMap, extraRaw, invalidOutlines, sourcesDesc, aliasSources, extraOnlyCount);
+        const lexemeOutlines = new Map();
+        const punctOutlines = new Map();
+        const sharePrefixes = canShareRaw && !invalidOutlines.size && shared.prefixes;
+        const prefixes = sharePrefixes ? shared.prefixes : new Set();
+        const commands = [];
+        let exactCount = 0;
+        let firstUndo = null;
+        let longest = 1;
+        let hasWordStarts = false;
+
+        const addOutlineToMap = (map, key, outline) => {
+            const cur = map.get(key);
+            if (cur === undefined) map.set(key, outline);
+            else if (typeof cur === "string") map.set(key, [cur, outline]);
+            else cur.push(outline);
+        };
+
+        const indexOutline = (outline, raw) => {
+            const wordStart = outline.charCodeAt(0) === 47;
+            const sCount = outlineStepsCount(outline);
+            if (wordStart) hasWordStarts = true;
+            const totalLen = sCount + (wordStart ? 1 : 0);
+            if (totalLen > longest) longest = totalLen;
+            if (!sharePrefixes && sCount > 1) {
+                const steps = wordStart ? outline.slice(1).split("/") : outline.split("/");
+                let acc = steps[0];
+                prefixes.add(acc);
+                for (let i = 1; i < steps.length - 1; i++) {
+                    acc = `${acc}/${steps[i]}`;
+                    prefixes.add(acc);
+                }
+            }
+            // Fast path for plain literal words (avoids parsing + freezing ~140k entries during build).
+            let supported = false, undo = false, isCommand = false, isMacro = false, rawText = null, isNullReset = false;
+            if (typeof raw === "string" && raw.length > 0 && raw.length <= 65536) {
+                const c0 = raw.charCodeAt(0);
+                let hasSpecial = c0 === 61 || c0 === 123;
+                let allDigits = !hasSpecial;
+                if (!hasSpecial) {
+                    for (let i = 0; i < raw.length; i++) {
+                        const c = raw.charCodeAt(i);
+                        if (c === 123 || c === 125 || c === 92) { hasSpecial = true; break; }
+                        if (c < 48 || c > 57) allDigits = false;
+                    }
+                }
+                if (!hasSpecial && !allDigits) {
+                    let s = 0, e = raw.length;
+                    while (s < e && raw.charCodeAt(s) === 32) s++;
+                    while (e > s && raw.charCodeAt(e - 1) === 32) e--;
+                    if (e > s) {
+                        rawText = s === 0 && e === raw.length ? raw : raw.slice(s, e);
+                        supported = true;
+                    }
+                }
+            }
+            if (!supported) {
+                const entry = parseHelperTranslation(raw);
+                supported = entry.supported;
+                undo = !!entry.undo;
+                isCommand = !!entry.command;
+                isMacro = !!entry.macro;
+                rawText = entry.text;
+                if (supported && !rawText && !undo && !isCommand && !isMacro) {
+                    isNullReset = entry.ops.every(op => op.type === "reset");
+                }
+            }
+            if (undo && sCount === 1 && !firstUndo) firstUndo = outline;
+            if (!supported || undo || isCommand || isMacro) return;
+            const text = rawText ? (isAsciiOnly(rawText) ? rawText : rawText.normalize("NFC")) : "";
+            if (text) {
+                if (/[\p{P}`]/u.test(text)) {
+                    const key = punctuationKey(canonical(text, "book"), "auto").toLowerCase();
+                    addOutlineToMap(punctOutlines, key, outline);
+                }
+                if (/^\s+$/u.test(text) && text.includes("\n")) commands.push(forwardIndex.get(outline));
+                const book = canonical(text, "book"), folded = punctuationKey(book, "strict");
+                const k1 = text.toLowerCase(), k2 = book.toLowerCase(), k3 = folded.toLowerCase();
+                if (k1) {
+                    addOutlineToMap(lexemeOutlines, k1, outline);
+                    for (const ch of k1) this.writable.add(ch);
+                }
+                if (k2 && k2 !== k1) {
+                    addOutlineToMap(lexemeOutlines, k2, outline);
+                    for (const ch of k2) this.writable.add(ch);
+                }
+                if (k3 && k3 !== k1 && k3 !== k2) {
+                    addOutlineToMap(lexemeOutlines, k3, outline);
+                    for (const ch of k3) this.writable.add(ch);
+                }
+                if (text) exactCount++;
+            } else if (!isNullReset) {
+                commands.push(forwardIndex.get(outline));
+            }
+        };
+
+        for (const [outline, raw] of rawMap) {
+            abort(signal);
+            if (invalidOutlines.size && invalidOutlines.has(outline)) continue;
+            const extra = extraRaw.get(outline);
+            indexOutline(outline, extra !== undefined ? extra.raw : raw);
             if (checkpoint()) await cooperate();
         }
-        const sort = (a, b) => a.steps.length - b.steps.length || (a.key_count ?? keyCount(a.outline)) - (b.key_count ?? keyCount(b.outline));
+        for (const [outline, extra] of extraRaw) {
+            if (rawMap.has(outline) && !invalidOutlines.has(outline)) continue;
+            abort(signal);
+            indexOutline(outline, extra.raw);
+            if (checkpoint()) await cooperate();
+        }
+
+        const sortOutlines = (a, b) => outlineStepsCount(a) - outlineStepsCount(b) || outlineKeysSum(a) - outlineKeysSum(b);
+        const sortRecords = (a, b) => a.steps.length - b.steps.length || (a.key_count ?? keyCount(a.outline)) - (b.key_count ?? keyCount(b.outline));
         // Sort small alias lists natively, and merge larger lists in bounded
         // chunks. A dictionary with thousands of aliases must also yield.
-        const sortRows = async rows => {
+        const sortRows = async (rows, cmp) => {
             const width = 256;
             for (let at = 0; at < rows.length; at += width) {
-                const chunk = rows.slice(at, at + width).sort(sort);
+                const chunk = rows.slice(at, at + width).sort(cmp);
                 for (let i = 0; i < chunk.length; i++) rows[at + i] = chunk[i];
                 if (checkpoint()) await cooperate();
             }
@@ -185,7 +507,7 @@ export class HelperResolver {
                     let left = at, right = Math.min(at + span, rows.length);
                     const middle = right, end = Math.min(at + span * 2, rows.length);
                     for (let to = at; to < end; to++) {
-                        merged[to] = left < middle && (right >= end || sort(rows[left], rows[right]) <= 0) ? rows[left++] : rows[right++];
+                        merged[to] = left < middle && (right >= end || cmp(rows[left], rows[right]) <= 0) ? rows[left++] : rows[right++];
                         if (checkpoint()) await cooperate();
                     }
                 }
@@ -195,19 +517,40 @@ export class HelperResolver {
                 }
             }
         };
-        for (const index of [this.lexemes, this.exactLexemes, this.punctuationLexemes]) for (const rows of index.values()) {
-            if (rows.length <= 256) { rows.sort(sort); if (checkpoint()) await cooperate(); }
-            else await sortRows(rows);
+        for (const map of [lexemeOutlines, punctOutlines]) for (const val of map.values()) {
+            if (typeof val === "string") continue;
+            if (val.length <= 256) { val.sort(sortOutlines); if (checkpoint()) await cooperate(); }
+            else await sortRows(val, sortOutlines);
         }
-        await sortRows(this.commands); abort(signal); this.sources = null; this.ready = true;
+        await sortRows(commands, sortRecords); abort(signal);
+
+        const lexemesView = new LexemeView(lexemeOutlines, forwardIndex);
+        this.forward = forwardIndex;
+        this.lexemes = lexemesView;
+        this.exactLexemes = new ExactLexemeView(lexemesView, exactCount);
+        this.punctuationLexemes = new LexemeView(punctOutlines, forwardIndex);
+        this.prefixes = prefixes;
+        this.commands = commands;
+        this.longest = longest;
+        this.hasWordStarts = hasWordStarts;
+        this.undoOutline = firstUndo || "*";
+        this.sources = null;
+        this.sharedSnapshot = null;
+        this.ready = true;
     }
     generated(steps, parsed = null) {
-        const outline = steps.join("/");
+        const outline = steps.length === 1 ? steps[0] : steps.join("/");
         if (this.dynamic.has(outline)) return this.dynamic.get(outline);
-        for (const provider of this.providers) {
-            const raw = steps.length <= provider.longestKey ? provider.lookup(steps) : undefined;
+        const len = steps.length;
+        const bits = len === 1 ? strokeToBits(steps[0]) : 0;
+        for (let i = 0; i < this.providers.length; i++) {
+            const provider = this.providers[i];
+            if (len > provider.longestKey) continue;
+            const raw = len === 1 && provider.lookupOne ? provider.lookupOne(steps[0], bits)
+                : len === 2 && provider.lookupTwo ? provider.lookupTwo(steps[0], steps[1])
+                : provider.lookup(steps);
             if (raw === undefined) continue;
-            const record = freeze({ outline, steps, raw, source: provider.name, key_count: keyCount(outline),
+            const record = freeze({ outline, steps, raw, source: provider.name, key_count: outlineKeysSum(outline),
                 entry: parsed?.get(raw) || parseHelperTranslation(raw) });
             if (this.dynamic.size >= 2048) this.dynamic.delete(this.dynamic.keys().next().value);
             this.dynamic.set(outline, record); return record;
@@ -265,8 +608,7 @@ export class HelperResolver {
     undoStroke() {
         const own = this.lookup(["*"], false);
         if (!own || own.entry.undo) return "*";
-        for (const row of this.forward.values()) if (row.entry.undo && row.steps.length === 1) return row.outline;
-        return "*";
+        return this.undoOutline || "*";
     }
     // A longer exact entry can replace temporary text unrelated to its final
     // word. Preserve the physical prefix, including any earlier case commands.
@@ -286,38 +628,62 @@ export class HelperResolver {
     // after it), so its letters can be checked against the target.
     // Read from the strokes, not the result: {*!} merges translations.
     joinShape(steps) {
+        // Mirror evaluate(): stroke-by-stroke longest match (exact first, then implicit
+        // folded suffix) so a multi-stroke folded word (SEU/KHAOU/WAEUGSZ) replaces a
+        // shorter exact prefix (SEU) instead of splitting early.
+        const translations = [];
+        for (const [index, stroke] of steps.entries()) {
+            let match = null, at = translations.length;
+            for (const withSuffix of [false, true]) {
+                for (let i = 0; i <= translations.length; i++) {
+                    const chunk = [...translations.slice(i).flatMap(row => row.steps), stroke];
+                    const found = this.lookup(chunk, withSuffix);
+                    if (found && !(found.entry.undo && chunk.length > 1)) { match = found; at = i; break; }
+                }
+                if (match) break;
+            }
+            const start = at < translations.length ? translations[at].start : index;
+            translations.splice(at);
+            translations.push({ steps: match?.steps || [stroke], match, start, end: index + 1 });
+        }
         const rows = [];
-        for (let i = 0; i < steps.length;) {
-            let j = Math.min(steps.length, i + this.longest);
-            while (j > i + 1 && !this.lookup(steps.slice(i, j), false)) j--;
-            const entry = this.lookup(steps.slice(i, j), false)?.entry, from = i;
-            i = j;
+        for (const { match, start, end } of translations) {
+            const entry = match?.entry;
             if (!entry) continue;
             const silent = !/\S/u.test(entry.text || "") && entry.ops.length > 0;
             const caseOps = silent ? entry.ops.filter(op => op.type === "case" || op.type === "retro_case") : [];
+            const folded = match.source === "implicit-suffix";
+            const baseText = folded ? entry.ops.filter(op => op.type === "text" && !op.suffix).map(op => op.text).join("") : "";
             rows.push({ word: entry.ops.some(op => op.type === "text" && /\p{L}/u.test(op.text) && !op.glue),
                 join: silent && entry.ops.every(op => op.type === "attach" || op.type === "retro_space"),
                 retro: silent && entry.ops.some(op => op.type === "retro_space"),
-                case: caseOps.length > 0, lower: caseOps.some(op => op.mode === "lower"), start: from, end: j });
+                case: caseOps.length > 0, lower: caseOps.some(op => op.mode === "lower"), folded, baseText, start, end });
         }
         const first = rows.findIndex(row => row.word), last = rows.findLastIndex(row => row.word);
-        const joined = rows.flatMap((row, i) => !row.word ? [] : rows[i - 1]?.join && !rows[i - 1].retro ? [row.end] : rows[i + 1]?.retro ? [rows[i + 1].end] : []);
+        const joined = rows.flatMap((row, i) => !row.word ? [] : rows[i - 1]?.join && !rows[i - 1].retro ? [row] :
+            rows[i + 1]?.retro ? [{ ...row, end: rows[i + 1].end }] : []);
         return { words: rows.filter(row => row.word).length, joins: rows.some(row => row.join),
             innerCase: rows.some((row, i) => row.case && i > first && i < last), lowerCase: rows.some(row => row.lower), joined };
     }
     lookup(steps, withSuffix = true) {
-        const exact = (steps[0] && this.generated(steps)) || this.forward.get(steps.join("/"));
+        const exact = (steps[0] && this.generated(steps)) || this.forward.get(steps.length === 1 ? steps[0] : steps.join("/"));
         if (exact && exact.entry.reason !== "deleted_translation") return exact;
         if (!withSuffix) return null;
-        const last = parseStrokeKeys(steps.at(-1)); if (!last) return null;
-        for (const key of ["-Z", "-D", "-S", "-G"]) {
-            if (!last.has(key)) continue;
-            const suffix = this.lookup([formatKeys(new Set([key]))], false);
-            const rest = new Set(last); rest.delete(key);
-            const base = rest.size && this.lookup([...steps.slice(0, -1), formatKeys(rest)], false);
+        const lastBits = strokeToBits(steps[steps.length - 1]);
+        if (!(lastBits & SUFFIX_MASK)) return null;
+        for (let s = 0; s < SUFFIX_BITS.length; s++) {
+            const key = SUFFIX_BITS[s][0], bit = SUFFIX_BITS[s][1];
+            if (!(lastBits & bit)) continue;
+            const restBits = lastBits & ~bit;
+            if (!restBits) continue;
+            const suffix = this.lookup([key], false);
+            if (!suffix) continue;
+            const stripped = bitsToStroke(restBits);
+            const baseSteps = steps.length === 1 ? [stripped] : [...steps.slice(0, -1), stripped];
+            const base = this.lookup(baseSteps, false);
             // As in the live translator (and Plover), a bare number stroke is
             // untranslated, not a root: #TAGT is 25G9, never 259 + {^ing}.
-            if (base && base.source !== "number-bar" && suffix && [base.entry, suffix.entry].every(entry => entry.supported || entry.reason === "empty_translation"))
+            if (base && base.source !== "number-bar" && [base.entry, suffix.entry].every(entry => entry.supported || entry.reason === "empty_translation"))
                 return { outline: steps.join("/"), steps: steps.filter(Boolean), source: "implicit-suffix",
                     entry: parseHelperTranslation(`${base.raw ?? base.entry.text} ${suffix.raw ?? suffix.entry.text}`) };
         }
@@ -726,9 +1092,9 @@ export class HelperResolver {
                 // Every piece that writes letters, glued letters included ("b" then {&o}).
                 const words = result.provenance.map(row => this.lookup(parts(row.outline))?.entry).filter(entry =>
                     entry?.ops?.some(op => op.type === "text" && /\p{L}/u.test(op.text)));
-                // Only a standalone letter word counts; a one-letter suffix ({^s}) is not one.
+                // Only a standalone letter word counts; a one-letter prefix ({e^}) or suffix ({^s}) is not one.
                 const loneLetter = entry => /^\p{L}$/u.test((entry.text || "").trim()) && !/^[aAI]$/u.test((entry.text || "").trim()) &&
-                    !entry.ops.some(op => op.type === "attach" || op.type === "text" && (op.left || op.glue));
+                    !entry.ops.some(op => op.type === "attach" || op.type === "text" && (op.left || op.right || op.glue));
                 if (words.length > 1 && words.some(loneLetter)) return "letter_root";
                 // Glue and case never mix: two words joined by a join command ({^^}
                 // between them, {*!} after) carry no case command. HRO*ER/#RAOE/SP/A/SES
@@ -745,9 +1111,14 @@ export class HelperResolver {
                 // doesn't have; bed + SP + stave + {^s} keeps "stave" as written.
                 // Letters only: a retro capital at the back (TKAOR/SP/TPHOB/KA*PD) changes case, not spelling.
                 const letters = text => canonical(text, whitespace).toLowerCase();
-                if (shape.words > 1 && shape.joins) for (const at of shape.joined) {
-                    if (at >= steps.length) continue;
-                    const written = evaluate(steps.slice(0, at), true);
+                if (shape.words > 1 && shape.joins) for (const part of shape.joined) {
+                    if (part.folded) {
+                        const before = part.start > 0 ? evaluate(steps.slice(0, part.start), true) : { supported: true, text: "" };
+                        if (before.supported && !letters(result.text).startsWith(letters(before.text + part.baseText))) return "respelled_join";
+                        continue;
+                    }
+                    if (part.end >= steps.length) continue;
+                    const written = evaluate(steps.slice(0, part.end), true);
                     if (written.supported && !letters(result.text).startsWith(letters(written.text))) return "respelled_join";
                 }
             }
@@ -877,7 +1248,8 @@ export class HelperResolver {
             const endingGroup = ending && endingGroupOf(steps, found, targetEnd);
             // A suffix key folded into the stroke before it (EUPB/TKAEUTZ). Lapwing
             // teaches the separate ending, so there it is accepted, hinted after it.
-            const folded = !!meta?.folded || result.provenance.some(row => row.source === "implicit-suffix");
+            // Derive from evaluated provenance so exact dictionary strokes (PRES) never count as folded.
+            const folded = result.provenance.some(row => row.source === "implicit-suffix");
             // The dictionary entries the strokes come from, in order, so the board
             // lists a word built from parts part by part ({hyper^}: HAOEURP or
             // HAOEU/PER, then mixolydian). key: what the entry writes, the same for
@@ -1053,6 +1425,6 @@ export class HelperResolver {
         if (this.indexSlot) { releaseIndex(this.indexSlot); this.indexSlot = null; }
         Object.assign(this, emptyIndex());
         this.targetText.clear(); this.symbolSystems.clear(); this.phrasingSources.clear(); this.reverseCache.clear(); this.commandEffects = new WeakMap();
-        this.cache.clear(); this.templates.clear(); this.dynamic.clear(); this.providers = []; this.sources = null;
+        this.cache.clear(); this.templates.clear(); this.dynamic.clear(); this.providers = []; this.sources = null; this.sharedSnapshot = null;
     }
 }

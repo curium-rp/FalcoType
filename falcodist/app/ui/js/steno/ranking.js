@@ -138,9 +138,67 @@ export function helperBoardChoices(alternatives, selected, candidates, step = 0,
             return !fixes.has(fix) && fixes.add(fix);
         })
         .slice(0, 2).map(path => ({ outline: path.outline, label: path.steps.join(", ").replace(/, ([^,]+)$/u, ", then $1") }));
-    const listed = alternativeParts(words, { outline: selected.outline, steps: own.word.split("/"), pieces: wordPieces(selected) },
+    const listed = mode === "off" ? [] : alternativeParts(words, { outline: selected.outline, steps: own.word.split("/"), pieces: wordPieces(selected) },
         Math.max(0, step - (selected.leading_steps || 0)), mode, options);
     return { words: listed, commands, repairs, endings, fold: fold?.outline || null };
+}
+
+const EMPTY_BOARD_CHOICES = Object.freeze({ words: [], commands: [], repairs: [], endings: [], fold: null });
+
+/**
+ * Filter verified HelperResolver candidates to the alternatives shown on the board
+ * and build the pills + hover metadata. Shared by Book and English-steno Practice
+ * so both apply the exact same tier, folded-suffix, starter-stroke, command-step
+ * and dictionary-part rules.
+ */
+export function helperBoardAlternatives(candidates, selected, {
+    step = 0,
+    typed = null,
+    mode = "compact",
+    preference = "short",
+    phraseMode = "auto",
+    targetEnd = selected?.span?.end,
+    symbolEnds = null,
+    punctuationMode = "strict",
+    requireRemaining = false,
+} = {}) {
+    if (!selected || !candidates?.length) return EMPTY_BOARD_CHOICES;
+    const prefix = typed ?? selected.steps.slice(0, step);
+    const sameUnit = path => path.span.end === targetEnd || symbolEnds?.includes(path.span.end);
+    const sameTier = path => sameHelperPathTier(path, selected) ||
+        punctuationMode === "auto" && path.symbol_only && selected.symbol_only &&
+        sameHelperPathTier({ ...path, punctuation_rank: 0 }, { ...selected, punctuation_rank: 0 });
+    // A one-stroke symbol shows the strokes that fit here: the same written
+    // mark, or the exact one, with the right capital for the next word. Every
+    // other stroke is still accepted, and still graded if it is typed.
+    const fitting = path => path.steps.length === 1 && (path.next_rank || 0) === (selected.next_rank || 0) &&
+        (!path.punctuation_rank || path.text.trim() === selected.text.trim());
+    const oneStrokeSymbol = !!selected.symbol_only && selected.steps.length === 1;
+    // Over other words than the hint: an attached ending to the unit's end, or
+    // a phrase brief from this word (TOB "to be" under TO, TO under TOB), as
+    // clean as the hint. Unrelated later-word spans stay out of this list.
+    const briefSpan = path => isPhraseBrief(path) || isPhraseBrief(selected);
+    const otherSpan = path => (sameUnit(path) && sameUnit(selected) || briefSpan(path)) && compareHelperPathTiers(path, selected) <= 0 &&
+        (!oneStrokeSymbol || !selected.spam && fitting(path));
+    // An attached ending leads so a long alias list can't bury it; a phrase
+    // brief keeps the candidates' order (the Phrase briefs mode's).
+    const leads = path => path.span.end !== selected.span.end && !briefSpan(path);
+    const alternatives = distinctStarterPaths(candidates.filter(path => path.outline !== selected.outline &&
+        path.span.start === selected.span.start &&
+        (path.span.end === selected.span.end ? oneStrokeSymbol ? fitting(path) : path.direct || sameTier(path) : otherSpan(path)) &&
+        (!requireRemaining || path.steps.length > prefix.length) &&
+        prefix.every((stroke, index) => path.steps[index] === stroke)), selected)
+        .sort((a, b) => Number(leads(b)) - Number(leads(a)) || (leads(a) && leads(b) ? b.span.end - a.span.end : 0));
+    const listOptions = { preference, phraseMode };
+    const listMode = mode === "off" || step < (selected.leading_steps || 0) ? "off" : mode;
+    if (oneStrokeSymbol) {
+        return {
+            ...EMPTY_BOARD_CHOICES,
+            words: listMode === "off" ? [] : alternativeParts(alternatives.map(path => ({ outline: path.outline, steps: path.steps, pieces: null })),
+                { outline: selected.outline, steps: selected.steps, pieces: null }, step, listMode, listOptions),
+        };
+    }
+    return helperBoardChoices(alternatives, selected, candidates, step, listMode, listOptions);
 }
 
 const ALTERNATIVE_LIMIT = 4;

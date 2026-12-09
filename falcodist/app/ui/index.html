@@ -208,7 +208,7 @@
                   <label class="steno-feedback-toggle"><input id="rubyHighlightToggle" type="checkbox" checked> Highlight wrong keys</label>
                   <label class="steno-feedback-toggle" title="The first word is clear; after it, letters clear as you type them"><input id="blurWordsToggle" type="checkbox"> Blur upcoming words</label>
                   <div class="typo-row">
-                    <label class="typo-label" for="rubyGapRange" title="Above 0: extra space above the Ruby. Below 0: tighter, as far as the letters fit"><span>Ruby space</span><output id="rubyGapVal" for="rubyGapRange" class="text-blue-400 font-mono">0px</output></label>
+                    <label class="typo-label" for="rubyGapRange" title="Moves Ruby closer to (below 0) or higher above (above 0) the word without overlapping lines"><span>Ruby space</span><output id="rubyGapVal" for="rubyGapRange" class="text-blue-400 font-mono">0px</output></label>
                     <input id="rubyGapRange" type="range" min="-24" max="24" step="1" value="0" class="w-full h-1.5 bg-zinc-800 rounded-lg appearance-none cursor-pointer accent-blue-600">
                   </div>
                 </fieldset>
@@ -223,6 +223,18 @@
             <button type="button" class="menubar-title" id="themeMenuTrigger">Theme</button>
             <div class="menubar-dropdown" id="themeMenuContent"></div>
           </div>
+          <button
+            type="button"
+            class="topbar-search-btn"
+            id="topbarSettingsSearchBtn"
+            title="Search settings (Ctrl+Shift+P or Tab when idle)"
+            aria-label="Search settings"
+            aria-haspopup="dialog"
+            aria-controls="settingsPalette"
+          >
+            <i data-lucide="search" class="w-3 h-3"></i>
+            <span>Search</span>
+          </button>
         </div>
       </div>
 
@@ -535,8 +547,12 @@
               <div class="lesson-canvas" id="practiceCanvas">
                 <div id="stenoBoardAnchor" class="steno-board-anchor">
                   <div id="stenoBoardHost" class="steno-board-host">
+                    <p id="practiceStrokeLabelTop" class="steno-board-label is-top" hidden></p>
                     <div id="practiceStrokeTip" class="practice-stroke-tip is-empty" aria-live="polite"></div>
-                    <div id="practiceStrokeAlts" class="practice-stroke-alts" aria-label="Other outlines"></div>
+                    <div id="practiceStrokeBelow" class="steno-board-below">
+                      <div id="practiceStrokeAlts" class="practice-stroke-alts" aria-label="Other outlines"></div>
+                      <p id="practiceStrokeLabelBelow" class="steno-board-label is-below" hidden></p>
+                    </div>
                     <div id="practiceQwertyBoard" class="practice-qwerty-board" aria-hidden="true" hidden></div>
                   </div>
                 </div>

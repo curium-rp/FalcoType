@@ -1,4 +1,4 @@
-import { englishOrthographyRank } from "./english-wordlist.js";
+import { englishOrthographyRank, englishWordlistVersion } from "./english-wordlist.js";
 
 const ORTHOGRAPHY_RULES = [
   [/^(.*[aeiou]c) \^ ly$/, "$1ally"],
@@ -39,14 +39,39 @@ const ORTHOGRAPHY_RULES = [
   [/^(.+e)e \^ (e.+)$/, "$1$2"],
   [/^(.+[bcdfghjklmnpqrstuvwxz])e \^ ([aeiouy].*)$/, "$1$2"],
   [/^(.*(?:[bcdfghjklmnprstvwxyz]|qu)[aeiou])([bcdfgklmnprtvz]) \^ ([aeiouy].*)$/, "$1$2$2$3"],
-].map(([pattern, replacement]) => [new RegExp(pattern.source, "iu"), replacement]);
+].map(([pattern, replacement]) => {
+  const rx = new RegExp(pattern.source, "iu");
+  const split = pattern.source.split(" \\^ ");
+  const suffixRx = split.length === 2 && !/\\\d|\(\?</.test(split[1]) ? new RegExp(`^${split[1]}`, "iu") : null;
+  return [rx, replacement, suffixRx];
+});
 const ORTHOGRAPHY_ALIASES = { able: "ible", ability: "ibility" };
+
+// Every rule is ^WORD \^ SUFFIX$. Pre-filter by suffix (and cache the small
+// matching subset per suffix) so common suffixes only run 1-3 regexes.
+const suffixRulesCache = new Map();
+function rulesForSuffix(suffix) {
+  let matched = suffixRulesCache.get(suffix);
+  if (matched !== undefined) return matched;
+  matched = [];
+  for (let i = 0; i < ORTHOGRAPHY_RULES.length; i++) {
+    const rule = ORTHOGRAPHY_RULES[i];
+    if (!rule[2] || rule[2].test(suffix)) matched.push(rule);
+  }
+  if (suffixRulesCache.size >= 2048) suffixRulesCache.clear();
+  suffixRulesCache.set(suffix, matched);
+  return matched;
+}
 
 function ruleCandidates(word, suffix) {
   const joined = `${word} ^ ${suffix}`;
+  // With one " ^ " in the joined string, a rule's " \^ " can only match the joint.
+  const canPrefilter = !word.includes(" ^ ") && !suffix.includes(" ^ ");
+  const rules = canPrefilter ? rulesForSuffix(suffix) : ORTHOGRAPHY_RULES;
   const out = [];
-  for (const [pattern, replacement] of ORTHOGRAPHY_RULES) {
-    if (pattern.test(joined)) out.push(joined.replace(pattern, replacement));
+  for (let i = 0; i < rules.length; i++) {
+    const pattern = rules[i][0];
+    if (pattern.test(joined)) out.push(joined.replace(pattern, rules[i][1]));
   }
   return out;
 }
@@ -59,30 +84,58 @@ export function stenoSuffixRuleSpellings(word, suffix) {
   return [...(alias ? ruleCandidates(word, alias) : []), ...ruleCandidates(word, suffix)];
 }
 
+const SUFFIX_CACHE_SIZE = 8192;
+const suffixResultCache = new Map();
+let cachedWordlistVersion = -1;
+
 // The Book formatter supplies the English system's word prominence lookup.
 // Boolean membership remains supported for explicit isolated fixtures.
 export function applyStenoSuffix(word, suffix, known = englishOrthographyRank) {
+  const useCache = known === englishOrthographyRank;
+  let cacheKey = "";
+  if (useCache) {
+    const ver = englishWordlistVersion();
+    if (ver !== cachedWordlistVersion) {
+      suffixResultCache.clear();
+      cachedWordlistVersion = ver;
+    }
+    cacheKey = `${word}\0${suffix}`;
+    const hit = suffixResultCache.get(cacheKey);
+    if (hit !== undefined) return hit;
+  }
   const separator = suffix.indexOf(" ");
   const rest = separator < 0 ? "" : suffix.slice(separator);
-  if (separator >= 0) suffix = suffix.slice(0, separator);
-  const candidates = [];
+  const head = separator < 0 ? suffix : suffix.slice(0, separator);
+  let bestValue = null;
+  let bestRank = Infinity;
   const add = value => {
     const rank = known(value);
-    if (rank === true || typeof rank === "number" && Number.isFinite(rank))
-      candidates.push({ value, rank: rank === true ? 0 : rank });
+    if (rank === true || typeof rank === "number" && Number.isFinite(rank)) {
+      const score = rank === true ? 0 : rank;
+      if (score < bestRank) { bestRank = score; bestValue = value; }
+    }
   };
-  const alias = ORTHOGRAPHY_ALIASES[suffix];
-  if (alias) ruleCandidates(word, alias).forEach(add);
-  const simple = word + suffix;
+  const alias = ORTHOGRAPHY_ALIASES[head];
+  if (alias) {
+    const aliasMatches = ruleCandidates(word, alias);
+    for (let i = 0; i < aliasMatches.length; i++) add(aliasMatches[i]);
+  }
+  const simple = word + head;
   add(simple);
-  ruleCandidates(word, suffix).forEach(add);
-  candidates.sort((a, b) => a.rank - b.rank);
-  return (candidates[0]?.value ?? ruleCandidates(word, suffix)[0] ?? simple) + rest;
+  const suffixMatches = ruleCandidates(word, head);
+  for (let i = 0; i < suffixMatches.length; i++) add(suffixMatches[i]);
+  const result = (bestValue ?? suffixMatches[0] ?? simple) + rest;
+  if (useCache) {
+    if (suffixResultCache.size >= SUFFIX_CACHE_SIZE) suffixResultCache.clear();
+    suffixResultCache.set(cacheKey, result);
+  }
+  return result;
 }
 
 export function applyCase(text, mode) {
   if (!text) return text;
-  const first = String.fromCodePoint(text.codePointAt(0));
+  const code = text.charCodeAt(0);
+  const first = code >= 0xD800 && code <= 0xDBFF ? String.fromCodePoint(text.codePointAt(0)) : text[0];
   if (mode === "cap") return first.toUpperCase() + text.slice(first.length);
   if (mode === "lower") return first.toLowerCase() + text.slice(first.length);
   if (mode === "upper") {

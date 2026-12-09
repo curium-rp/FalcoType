@@ -14,7 +14,7 @@ import { MASTER_KEYS } from "../steno/keyboard-layout.js";
 import { IDLE_LABEL_MODES } from "../steno/key-highlights.js";
 import { generateQwertyKeyboardSvg as renderQwertySvg } from "../steno/qwerty.js";
 import { renderEditorBoard } from "../steno/diagram.js";
-import { zoneDefaults, loadZone, saveZone } from "../core/settings-zones.js";
+import { zoneDefaults, getZone, loadZone, saveZone } from "../core/settings-zones.js";
 
 const THEORIES = ["lapwing", "plover"];
 const THEORY_NAMES = { lapwing: "Lapwing", plover: "Plover" };
@@ -115,6 +115,17 @@ export async function loadCustomLayout() {
       const next = event.detail?.theory;
       if (!THEORIES.includes(next) || next === theory) return;
       theory = next; selectedKey = "";
+      notifyListeners(); renderCustomizer();
+    });
+    // Stay in sync when another UI (e.g. Settings Search Palette) previews or saves app.steno_layout.
+    document.addEventListener("settings-change", event => {
+      if (event.detail?.zone !== "app.steno_layout") return;
+      const data = getZone("app.steno_layout");
+      const nextViewMode = data.view_mode === "both" ? "both" : "steno";
+      const nextOutline = data.outline_preference;
+      if (nextViewMode === shared.viewMode && nextOutline === shared.outlinePreference) return;
+      shared = { viewMode: nextViewMode, outlinePreference: nextOutline };
+      if (!event.detail?.preview) acknowledged = { ...acknowledged, shared: { ...shared } };
       notifyListeners(); renderCustomizer();
     });
   }

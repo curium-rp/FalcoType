@@ -16,8 +16,11 @@ const MODE_NAME = { plover: "Plover plugin", keyboard: "QWERTY keyboard", gemini
 const JOINS = /^[\s.,!?;:)\]}'’]/u;
 
 let resetPad = () => {};
+let syncPad = () => {};
 /** Empty the notepad and its status line. */
 export function resetChordTest() { resetPad(); }
+/** Refresh the mode badge and raw-stream state when the modal or tab opens. */
+export function syncChordTest() { syncPad(); }
 
 let initialized = false;
 export function initChordTest() {
@@ -27,6 +30,17 @@ export function initChordTest() {
     const outlineEl = el("chordTestOutline"), wordEl = el("chordTestTranslation"), sourceEl = el("chordTestSource"), keysEl = el("chordTestRawKeys");
     if (!input || !mode || !outlineEl || !wordEl || !sourceEl || !keysEl) return;
     initialized = true;
+    const modal = el("layoutSettingsModal"), panel = el("layoutTabViewTheory");
+    const isOpen = () => {
+        if (!modal || modal.classList.contains("hidden")) return false;
+        if (panel && panel.classList.contains("hidden")) return false;
+        const arrange = el("dictionaryArrangePanel");
+        if (arrange && !arrange.hidden && !arrange.classList.contains("hidden")) return false;
+        const focused = document.activeElement;
+        if (focused && focused !== input && focused !== document.body &&
+            focused.closest?.('input, textarea, select, [contenteditable]:not([contenteditable="false"])')) return false;
+        return true;
+    };
     let raw = null, current = null;
     // What the notepad itself wrote, newest last: each piece with the translations
     // (seqs) it shows. Valid only while the caret stays where the last write left it.
@@ -70,22 +84,23 @@ export function initChordTest() {
         input.placeholder = !raw ? "Write here with Plover… (outlines and keys need its WebSocket plugin)"
             : writes() ? "Chord here: each stroke writes its translation." : "Write here with Plover…";
     };
+    syncPad = paintMode;
 
     // The stroke arrives first; the translation that follows fills the same line.
     const onStroke = event => {
-        if (!raw) return;
+        if (!raw || !isOpen()) return;
         const outline = event.detail?.outline || "", keys = event.detail?.rawKeys || [];
         current = { outline, word: null };
         outlineEl.textContent = outline || "—";
         keysEl.textContent = keys.join(" ") || "none";
         wordEl.textContent = "…"; sourceEl.textContent = "—";
         queueMicrotask(() => {
-            if (current?.outline !== outline || current.word !== null) return;
+            if (!isOpen() || current?.outline !== outline || current.word !== null) return;
             current.word = ""; wordEl.textContent = "(nothing)"; sourceEl.textContent = outlineSource(outline) || "untranslated";
         });
     };
     const onWord = event => {
-        if (!raw) return;
+        if (!raw || !isOpen()) return;
         const detail = event.detail || {}, text = detail.command ? "" : String(detail.word || "");
         const entry = detail.outline || current?.outline || "";
         if (current) {
@@ -102,7 +117,7 @@ export function initChordTest() {
         written.push({ seqs, text: piece });
     };
     const onUndo = event => {
-        if (!raw) return;
+        if (!raw || !isOpen()) return;
         const detail = event.detail || {};
         if (current) { current.word = "(undo)"; wordEl.textContent = "Undo"; sourceEl.textContent = outlineSource(current.outline) || "—"; }
         if (!writes() || !written.at(-1)?.seqs.has(detail.seq)) return;
@@ -115,7 +130,7 @@ export function initChordTest() {
         written.push({ seqs: rest, text: restored });
     };
     const onText = () => {
-        if (raw) return;
+        if (raw || !isOpen()) return;
         wordEl.textContent = input.value.trim().split(/\s+/u).at(-1) || "—";
         sourceEl.textContent = "Plover's own dictionaries";
     };

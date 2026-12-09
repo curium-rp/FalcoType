@@ -1,28 +1,25 @@
 // Standalone Ruby entry: import-safe without DOM, app settings or dictionaries.
-// One look for every host: hands grouped, earlier strokes dim, the latest lit. Hosts
-// only place it. It shows what was pressed and never adds an expected key.
-import { strokeColIndices, VOWEL_COLS, RIGHT_COLS } from "./stroke-geometry.js";
+// One look for every host: compact strokes, earlier strokes dim, the latest lit.
+// Hosts only place it. It shows what was pressed and never adds an expected key.
+import { strokeColIndices, RIGHT_COLS } from "./stroke-geometry.js";
 import { parseStrokeKeys } from "./keys.js";
 export { RubyFeedback } from "./ruby-feedback.js";
 
 const WRONG = "var(--ruby-wrong,var(--tape-extra,var(--mt-error,#f87171)))";
 // A host colors it with --ruby-wrong; otherwise it follows the theme's tape color.
 export const RUBY_CSS = `
-    .ruby-feedback{display:inline-flex;align-items:baseline;white-space:pre;font-weight:700;letter-spacing:.03em}
+    .ruby-feedback{display:inline-flex;align-items:baseline;white-space:pre;font-weight:700;letter-spacing:.03em;font-variant-numeric:lining-nums}
     .ruby-feedback[hidden]{display:none}
-    .ruby-feedback .ruby-stroke,.ruby-feedback .ruby-hand-group{display:inline-flex;align-items:baseline}
-    .ruby-feedback .ruby-hand-group + .ruby-hand-group{margin-inline-start:.15em}
-    .ruby-feedback .ruby-stroke-sep{margin:0 .2em;color:var(--text-muted,currentColor);opacity:.45;font-weight:500}
+    .ruby-feedback .ruby-stroke{display:inline-flex;align-items:baseline}
+    .ruby-feedback .ruby-stroke-sep{margin:0 .12em;color:var(--text-muted,currentColor);opacity:.45;font-weight:500}
     .ruby-feedback .ruby-stroke.is-prior{color:var(--text-muted,currentColor);opacity:.5;filter:grayscale(.5)}
-    .ruby-feedback .tape-key{color:inherit}
-    .ruby-feedback .is-partial-key{color:color-mix(in srgb,${WRONG} 60%,transparent)}
-    .ruby-feedback .tape-key.is-extra,.ruby-feedback .is-atomic-miss{color:${WRONG}}
-    .ruby-feedback .tape-key.is-extra{text-shadow:0 0 4px var(--tape-extra-shadow,rgba(248,113,113,.4))}
+    .ruby-feedback .ruby-key,.ruby-feedback .ruby-stroke.is-plain{color:color-mix(in srgb,currentColor 80%,transparent)}
+    .ruby-feedback .ruby-key.is-dim,.ruby-feedback .ruby-stroke.is-incomplete{color:color-mix(in srgb,currentColor 48%,transparent)}
+    .ruby-feedback .ruby-key.is-wrong,.ruby-feedback .ruby-stroke.is-atomic-miss{color:${WRONG}}
+    .ruby-feedback .ruby-key.is-wrong{text-shadow:0 0 4px var(--tape-extra-shadow,rgba(248,113,113,.4))}
     .ruby-feedback .ruby-command-note{font-size:.75em;font-weight:500;opacity:.7;margin-inline-start:.35em;align-self:center;white-space:nowrap}
     .ruby-feedback .ruby-command-note.is-dim{opacity:.45;font-weight:400}
 `;
-
-const bankOf = column => column === 0 ? "number" : column < VOWEL_COLS.A ? "left" : column < RIGHT_COLS.F ? "vowel" : "right";
 
 // A stroke's literal characters with the column each one presses, or null for text
 // that is no chord. Valid keys are ordered even when the bank hyphen is left out
@@ -36,29 +33,30 @@ function literalKeys(text) {
     return index === columns.length ? keys : null;
 }
 
-/** One stroke as typed. A miss reddens the keys `expected` lacks; with no wrong key
- * (only missing ones) the stroke is soft red; with nothing to compare it is all red.
- * An atomic stroke (command, symbol) is never split into keys. */
+/** One stroke as typed. A miss reddens only keys `expected` lacks and dims valid
+ * keys to neutral (including a chord with only missing keys); with nothing to
+ * compare it is all red. An atomic stroke (command, symbol) is never split. */
 export function renderRubyStroke(stroke, expected = "", isMiss = false, atomic = false, document = globalThis.document) {
     const span = document.createElement("span"); span.className = "ruby-stroke";
     const text = String(stroke || ""), keys = atomic ? null : literalKeys(text);
     const want = isMiss && keys && expected && parseStrokeKeys(expected) ? strokeColIndices(expected) : null;
-    if (isMiss && !want) span.classList.add(atomic && expected === text ? "is-partial-key" : "is-atomic-miss");
-    if (!keys) { span.textContent = text; return span; }
-    let group = null, bank = null, extra = false;
-    for (const { char, column } of keys) {
-        const next = column === null ? "right" : bankOf(column);
-        if (next !== bank) {
-            bank = next;
-            group = document.createElement("span"); group.className = "ruby-hand-group";
-            span.append(group);
-        }
-        const wrong = !!want && column !== null && (!want.has(column) || /[0-9]/u.test(char) && !want.has(0));
-        extra ||= wrong;
-        const key = document.createElement("span"); key.className = wrong ? "tape-key is-extra" : "tape-key"; key.textContent = char;
-        group.append(key);
+    if (isMiss && !want) span.classList.add(atomic && expected === text ? "is-incomplete" : "is-atomic-miss");
+    if (!keys) {
+        if (!isMiss) span.classList.add("is-plain");
+        span.textContent = text;
+        return span;
     }
-    if (want && !extra) span.classList.add("is-partial-key");
+    const isWrongKey = ({ char, column }) => !!want && column !== null && (!want.has(column) || /[0-9]/u.test(char) && !want.has(0));
+    // A bank hyphen follows the right-hand keys beside it: red only if all of them are wrong.
+    const rightKeys = want ? keys.filter(item => item.column !== null && item.column >= RIGHT_COLS.F) : [];
+    const wrongHyphen = rightKeys.length > 0 && rightKeys.every(isWrongKey);
+    for (const item of keys) {
+        const wrong = item.column === null ? wrongHyphen : isWrongKey(item);
+        const key = document.createElement("span");
+        key.className = wrong ? "ruby-key is-wrong" : want ? "ruby-key is-dim" : "ruby-key";
+        key.textContent = item.char;
+        span.append(key);
+    }
     return span;
 }
 

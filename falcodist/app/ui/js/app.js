@@ -36,6 +36,7 @@ import { initFocusNotice } from "./shared/focus-notice.js";
 import { initLearningDrawer } from "./practice/learning/learning-drawer.js";
 import { initActivityMemory, openActivityPick } from "./practice/activity-memory.js";
 import { initPracticeSettings } from "./settings/practice-settings.js";
+import { initSettingsPalette } from "./settings/command-palette.js";
 import { initVoiceTest } from "./settings/voice-test.js";
 import { initLayoutModal } from "./settings/layout-settings.js";
 import { loadCustomLayout } from "./settings/customize.js";
@@ -128,6 +129,7 @@ async function init() {
   catch (error) { showToast(error.message || "Could not recover unsaved summaries", "error"); }
   initVoiceBlending();
   initPracticeSettings();
+  initSettingsPalette();
   initVoiceTest();
   initPracticeBars();
   initLearningDrawer();

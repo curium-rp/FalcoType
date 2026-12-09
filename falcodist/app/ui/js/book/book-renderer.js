@@ -56,7 +56,9 @@ export class BookRenderer {
             .book-typing-char{display:inline}
             .book-active-unit{outline:none} a{pointer-events:none}`;
         // A scene break waiting its turn is marked in place; images use the stage view.
-        style.textContent += ` [data-book-kind="scene"].book-active-unit{color:#60a5fa;font-weight:600;letter-spacing:.2em}`;
+        // LocalReader animates `s` with `transition: all 0.4s`, which would keep shifting
+        // later text after font-size reflow has already placed the caret.
+        style.textContent += ` .chapter-text s{transition:none} [data-book-kind="scene"].book-active-unit{color:#60a5fa;font-weight:600;letter-spacing:.2em}`;
         // Inline images stay small beside the text; the next one grows as a preview
         // before the stage view takes over on its turn.
         style.textContent += ` .chapter-text img{display:block;width:auto;max-width:40%;max-height:6em;margin:.4em auto;opacity:.55;object-fit:contain}
@@ -391,8 +393,11 @@ export class BookRenderer {
         this.guideTop.style.top = `${topTrim + bandTop}px`;
         this.guideBottom.style.top = `${topTrim + bandBottom}px`;
         this.guideBottom.hidden = followLine;
-        // Only the anchor moves text: dragging the band's bottom edge must not.
-        const geometry = [this.viewport.clientWidth, height, topTrim, anchor].join(":");
+        const typography = getComputedStyle(this.content);
+        // Geometry and text-flow changes move lines; dragging the band's bottom edge must not.
+        const geometry = [this.viewport.clientWidth, height, topTrim, anchor,
+            typography.fontFamily, typography.fontSize, typography.lineHeight,
+            s.paragraph_spacing, s.text_align, s.text_indent, s.text_indent_size, s.indent_mode, s.hyphenation].join(":");
         const reflowed = this.geometry !== geometry;
         this.geometry = geometry;
         if (reflowed) this.lockStart = true;
@@ -401,7 +406,6 @@ export class BookRenderer {
         this.frame.style.paddingTop = `${anchor}px`;
         // The last line needs scroll space too, so it can reach the same anchor.
         this.frame.style.paddingBottom = `${Math.max(0, height - anchor)}px`;
-        const typography = getComputedStyle(this.content);
         this.feedbackView.ruby.style.fontFamily = typography.fontFamily;
         this.feedbackView.ruby.style.fontSize = `${parseFloat(typography.fontSize) * .85}px`;
         this.feedbackView.layout(this.fullSpans || [], this.feedbackActive && s.input_ruby, s.input_ruby, s.ruby_gap);

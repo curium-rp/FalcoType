@@ -15,6 +15,8 @@ import { renderStats } from "./view.js";
 
 export function activeWindow() {
     if (state.bookPractice || practice.historyOpen) return false;
+    const palette = document.getElementById("settingsPalette");
+    if (palette && !palette.hidden) return false;
     try {
         return typeof isWindowActive === "function" ? isWindowActive() : true;
     } catch (e) {
@@ -25,6 +27,7 @@ export function activeWindow() {
 export function setBarsTyping(typing) {
     const isTyping = !!typing;
     document.getElementById("practiceBars")?.classList.toggle("is-typing", isTyping);
+    document.getElementById("practiceBookReturn")?.classList.toggle("is-typing", isTyping);
     document.getElementById("voiceSettingsBtn")?.classList.toggle("is-typing", isTyping);
     document.getElementById("practiceSettingsBtn")?.classList.toggle("is-typing", isTyping);
     document.querySelectorAll(".voice-settings-button").forEach((btn) => {

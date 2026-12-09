@@ -54,8 +54,17 @@ export function stenoCommandNote(entry) {
     if (!entry || typeof entry !== "object") return null;
     if (entry.undo) return "Undo";
     if (entry.macro) return MACROS[entry.macro] || null;
-    const ops = entry.ops || [];
-    if (!ops.length || ops.some(op => op.type === "raw" || op.type === "text" && /[^\s]/u.test(op.text))) return null;
+    const ops = entry.ops;
+    if (!ops || !ops.length) return null;
+    // Fast reject for ordinary word/symbol entries (a single visible text op).
+    if (ops.length === 1 && ops[0].type === "text") {
+        const t = ops[0].text;
+        for (let i = 0; i < t.length; i++) {
+            const c = t.charCodeAt(i);
+            if (c > 32 && c < 127) return null;
+        }
+    }
+    if (ops.some(op => op.type === "raw" || op.type === "text" && /[^\s]/u.test(op.text))) return null;
     // A camel command lowers its first letter as part of the mode, not as its own case.
     const camel = ops.some(op => op.type === "mode" && op.mode === "title") && ops.some(op => op.type === "mode" && op.mode === "space" && op.value === "");
     const notes = [...new Set(ops.filter(op => !(camel && op.type === "case")).map(op => opNote(op, ops)).filter(Boolean))];
@@ -194,8 +203,37 @@ function tapeMode(op, ops) {
  * joins a neighbour ({^ing}, {re^}) reports the side in `attach` ("left",
  * "right", "both") and the tape sets it in italic instead of Plover's ^.
  * Punctuation attaches by nature and glue has its own tag, so neither counts. */
+/** Fast tape-tag builder for plain literal words (lives in the steno module so
+ * `tags` always uses the host realm's Array prototype). */
+export function stenoPlainTapeTag(text, raw) {
+    return raw === undefined
+        ? { text, tags: [], title: "" }
+        : { text, tags: [], title: raw ? `Entry: ${raw}` : "", attach: "" };
+}
+
+/** Shallow-clones a cached tape tag object in the host realm. */
+export function stenoCloneTapeTag(tag) {
+    return { text: tag.text, tags: tag.tags.length ? tag.tags.slice() : [], title: tag.title, attach: tag.attach };
+}
+
 export function stenoTapeTags(entry, raw = "") {
     if (!entry || typeof entry !== "object" || entry.undo) return null;
+    // Fast path for plain literal words (single unattached text op containing an ASCII letter, no newlines).
+    if (!entry.macro && entry.supported !== false && entry.ops && entry.ops.length === 1) {
+        const op = entry.ops[0];
+        if (op.type === "text" && !op.left && !op.right && !op.glue && !op.sentence) {
+            const t = op.text;
+            let hasLetter = false, hasNewline = false;
+            for (let i = 0; i < t.length; i++) {
+                const c = t.charCodeAt(i);
+                if (c === 10 || c === 13) { hasNewline = true; break; }
+                if ((c >= 97 && c <= 122) || (c >= 65 && c <= 90)) hasLetter = true;
+            }
+            if (hasLetter && !hasNewline) {
+                return { text: t, tags: [], title: raw ? `Entry: ${raw}` : "", attach: "" };
+            }
+        }
+    }
     const title = [stenoMarkName(entry)?.full || stenoCommandName(entry), raw && `Entry: ${raw}`].filter(Boolean).join("\n");
     if (entry.macro) return { text: "", tags: [TAPE_MACROS[entry.macro] || "macro"], title, attach: "" };
     const ops = entry.ops || [], tags = [];

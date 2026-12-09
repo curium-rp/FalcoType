@@ -9,6 +9,8 @@ import { initPracticeModeSwitch } from "../practice/practice-mode-switch.js";
 import { getZone, saveZone } from "../core/settings-zones.js";
 import { clickSidebarToggle } from "./sidebar.js";
 import { ALTERNATIVE_STROKE_CHOICES } from "../steno-app/alt-strokes-menu.js";
+import { CURRENT_STROKE_CHOICES } from "../steno-app/steno-board.js";
+import { toggleSettingsPalette } from "../settings/command-palette.js";
 
 function nativeApi() {
   return window.pywebview?.api || null;
@@ -259,6 +261,7 @@ const VIEW_MENU = [
   { group: "App", items: [{ key: "clock", label: "Show Clock" }] },
   { group: "Status", items: [
     { key: "live_scores", label: "Show Live WPM & Scores" },
+    { key: "current_stroke", label: "Current Stroke", choices: CURRENT_STROKE_CHOICES },
     { key: "alternative_strokes", label: "Alternative Strokes", choices: ALTERNATIVE_STROKE_CHOICES },
   ] },
 ];
@@ -477,7 +480,7 @@ function applyWindowState(state) {
 function wireNoDragChrome() {
   const stop = (e) => e.stopPropagation();
   document.querySelectorAll(
-    "#appMenubar, #practiceModeSwitch, .window-controls, .win-btn, .topbar-icon-btn, #pageNav, #osClock",
+    "#appMenubar, #topbarSettingsSearchBtn, #practiceModeSwitch, .window-controls, .win-btn, .topbar-icon-btn, #pageNav, #osClock",
   ).forEach((el) => {
     el.addEventListener("mousedown", stop);
     el.addEventListener("pointerdown", stop);
@@ -726,6 +729,12 @@ function wireClock() {
 export function initTopBar() {
   document.addEventListener("practice-mode-switch-open", closeAllMenus);
   document.addEventListener("book-practice-change", closeAllMenus);
+  document.addEventListener("settings-palette-open", closeAllMenus);
+  document.getElementById("topbarSettingsSearchBtn")?.addEventListener("click", (e) => {
+    e.stopPropagation();
+    closeAllMenus();
+    toggleSettingsPalette();
+  });
   initPracticeModeSwitch();
   wireMenubar();
   wireFileMenu();
