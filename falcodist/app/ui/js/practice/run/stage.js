@@ -1,5 +1,5 @@
-// The Practice stage around the run: shown or hidden, the clock, the wake and
-// voice locks, prompt speech and the custom lesson page.
+// The Practice stage around the run: shown or hidden, the clock, the voice
+// lock, prompt speech and the custom lesson page.
 import { state } from "../../core/state.js";
 import { setSidebarDocked } from "../../shell/sidebar.js";
 import { speakPrompt, stopPromptSpeech, preCachePrompts, stopPromptPrecache } from "../../reader/tts.js";
@@ -74,35 +74,6 @@ export function startTimer() {
     practice.timerId = setInterval(renderStats, 250);
 }
 
-let wakeTimer = 0;
-
-function postWakeLock(on) {
-    fetch("/api/system/wakelock", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ on: !!on }),
-    }).catch(() => {});
-}
-
-function setPracticeWakeLock(on) {
-    if (wakeTimer) {
-        clearInterval(wakeTimer);
-        wakeTimer = 0;
-    }
-    postWakeLock(on);
-    if (on) wakeTimer = window.setInterval(() => postWakeLock(true), 45000);
-}
-
-export function syncPracticeWakeLock() {
-    const stage = document.getElementById("practiceStage");
-    const open = !!stage && !stage.classList.contains("hidden");
-    const practicing = !state.bookPractice && open && practice.phrases.length > 0 && !practice.done;
-    setPracticeWakeLock(practicing);
-    syncVoiceLock();
-}
-
-window.addEventListener("pagehide", () => postWakeLock(false));
-
 export function showPracticeStage(show) {
     const stage = document.getElementById("practiceStage");
     const textContent = document.getElementById("textContent");
@@ -120,7 +91,7 @@ export function showPracticeStage(show) {
     } else {
         textContent?.classList.remove("practice-hidden");
     }
-    syncPracticeWakeLock();
+    syncVoiceLock();
     paintTape();
 }
 

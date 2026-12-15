@@ -21,7 +21,7 @@ import { executeStenoUndo, onStenoUndo } from "./run/undo.js";
 import { englishRunInput, applyBarMode, abortOrRestartLesson, canResetPractice, stepLesson, loadEnglishRun, rebindEnglishEngine, startCustomLesson, loadPracticeGroup } from "./run/session.js";
 import { mistakeDrill, returnFromMistakeDrill } from "./run/mistake-drill.js";
 import { syncPracticeCaret, renderMaterial, renderTyped, triggerWordHint, armHintDelay, renderStrokeTip, renderStats, renderSpeakToggle } from "./run/view.js";
-import { activeWindow, setBarsTyping, stopTimer, syncPracticeWakeLock, showPracticeStage, syncPromptPrecache, speakCurrent, showCustomLesson, collapseSidebarForLesson } from "./run/stage.js";
+import { activeWindow, setBarsTyping, stopTimer, syncVoiceLock, showPracticeStage, syncPromptPrecache, speakCurrent, showCustomLesson, collapseSidebarForLesson } from "./run/stage.js";
 export { startMistakeDrill, isMistakeDrillActive, returnFromMistakeDrill, dismissMistakeDrill } from "./run/mistake-drill.js";
 export { loadPracticeGroup, canResetPractice } from "./run/session.js";
 
@@ -206,7 +206,7 @@ export function initPractice() {
             renderMaterial();
             renderStats();
         }
-        syncPracticeWakeLock();
+        syncVoiceLock();
     });
     document.addEventListener("steno-key", (event) => {
         if (practice.done || practice.summaryOpen || !practice.phrases.length || !activeWindow()) return;

@@ -13,7 +13,7 @@ import { forgetCandidates, resetStrokePath } from "./outlines.js";
 import { clearUndo, suspendUndo } from "./undo.js";
 import { cloneEntries, applyBarMode } from "./session.js";
 import { renderMaterial, renderStats, renderSpeakToggle, renderLessonSteps } from "./view.js";
-import { stopTimer, syncPracticeWakeLock, showPracticeStage, showCustomLesson } from "./stage.js";
+import { stopTimer, syncVoiceLock, showPracticeStage, showCustomLesson } from "./stage.js";
 
 export let mistakeDrill = null;
 
@@ -113,7 +113,7 @@ export function restartMistakeDrill() {
     resetMistakeDrill();
     renderMaterial();
     renderStats();
-    syncPracticeWakeLock();
+    syncVoiceLock();
     document.getElementById("practiceInput")?.focus();
 }
 

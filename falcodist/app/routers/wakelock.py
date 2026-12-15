@@ -1,4 +1,4 @@
-"""Practice screen wakelock."""
+"""App screen wakelock fallback for platforms without Web Wake Lock."""
 
 from fastapi import APIRouter
 from pydantic import BaseModel
@@ -13,7 +13,7 @@ class WakeRequest(BaseModel):
 
 
 @router.post("/api/system/wakelock")
-def set_wakelock(body: WakeRequest):
+async def set_wakelock(body: WakeRequest):
     if body.on:
         hold_awake()
     else:
@@ -22,5 +22,5 @@ def set_wakelock(body: WakeRequest):
 
 
 @router.get("/api/system/wakelock")
-def get_wakelock():
+async def get_wakelock():
     return {"on": is_awake()}

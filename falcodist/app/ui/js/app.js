@@ -33,6 +33,7 @@ import { initVoiceBlending } from "./localreader/blending.js";
 import { initPractice } from "./practice/practice.js";
 import { initPracticeBars } from "./practice/practice-bars.js";
 import { initFocusNotice } from "./shared/focus-notice.js";
+import { initWakeLock } from "./core/wakelock.js";
 import { initLearningDrawer } from "./practice/learning/learning-drawer.js";
 import { initActivityMemory, openActivityPick } from "./practice/activity-memory.js";
 import { initPracticeSettings } from "./settings/practice-settings.js";
@@ -141,6 +142,7 @@ async function init() {
   initPaperTape();
   await initNormalKeyboard();
   initFocusNotice();
+  initWakeLock();
 
   window.loadVoices = loadVoices;
   try { await loadVoices(); } catch (e) { console.error(e); }

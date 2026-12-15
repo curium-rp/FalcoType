@@ -42,6 +42,9 @@ class SettingsCloseGuard:
         self._ready = False
 
     def on_closing(self):
+        if getattr(self.window, "_os_shutdown", False):
+            self.save_window(self.window)
+            return None
         with self._lock:
             if self._ready:
                 self.save_window(self.window)

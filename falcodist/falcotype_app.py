@@ -477,6 +477,7 @@ def main():
                 os._exit(1)
             print("\n[EXIT] Interrupt received. Closing cleanly...", flush=True)
             try:
+                setattr(window, "_os_shutdown", True)
                 window.destroy()
             except Exception:
                 pass
@@ -502,6 +503,7 @@ def main():
         except KeyboardInterrupt:
             print("\n[EXIT] KeyboardInterrupt caught. Closing cleanly...")
             try:
+                setattr(window, "_os_shutdown", True)
                 window.destroy()
             except Exception:
                 pass

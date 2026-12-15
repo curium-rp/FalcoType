@@ -72,6 +72,8 @@ async def lifespan(app: FastAPI):
             await history_task
         except asyncio.CancelledError:
             pass
+        from .logic.wakelock import stop_awake
+        await asyncio.to_thread(stop_awake)
         await asyncio.to_thread(epub_bridge.reader_launcher.stop)
         await asyncio.to_thread(plover_hid.reader.stop)
 

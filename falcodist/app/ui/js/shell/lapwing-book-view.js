@@ -7,6 +7,7 @@
 // returns to the same place.
 import { state } from "../core/state.js";
 import { getZone, saveZone, registerCloseFlush } from "../core/settings-zones.js";
+import { attachWakeLockWindow } from "../core/wakelock.js";
 import { isSidebarDocked, isSidebarPinned, setSidebarDocked } from "./sidebar.js";
 import { getStenoDictionarySnapshot, isDictReady, lookupOutline, lookupPhrase, strokeTape } from "../steno-app/steno-dict.js";
 import { EnglishOutlines } from "../practice/english-steno.js";
@@ -272,6 +273,9 @@ function build() {
   root.hidden = true;
   root.innerHTML = `<iframe class="lapwing-book-frame" title="Lapwing for Beginners"></iframe>`;
   const frame = root.querySelector("iframe");
+  frame.addEventListener("load", () => {
+    try { attachWakeLockWindow(frame.contentWindow); } catch { /* cross-origin or detached */ }
+  });
   area.appendChild(root);
   return { root, frame, area };
 }

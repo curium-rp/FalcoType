@@ -13,7 +13,7 @@ import { practice, drawer, feedback, runSettings, currentPhrase, finalTextChars,
 import { pendingLessonLoad, practiceRunRevision, discardedAttempts, restartLesson } from "./session.js";
 import { mistakeDrill, startMistakeDrill, restartMistakeDrill, returnFromMistakeDrill } from "./mistake-drill.js";
 import { renderMaterial, renderStats } from "./view.js";
-import { stopTimer, syncPracticeWakeLock } from "./stage.js";
+import { stopTimer, syncVoiceLock } from "./stage.js";
 
 function drillTags() {
     const tags = [];
@@ -136,7 +136,7 @@ function showFinishedLesson(message) {
         input.disabled = true;
     }
     if (message) showToast(message);
-    syncPracticeWakeLock();
+    syncVoiceLock();
 }
 
 export function completeLesson() {

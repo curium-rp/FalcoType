@@ -24,7 +24,7 @@ import { clearUndo } from "./undo.js";
 import { completeLesson } from "./finish.js";
 import { mistakeDrill, restartMistakeDrill, dismissMistakeDrill } from "./mistake-drill.js";
 import { renderMaterial, renderStats } from "./view.js";
-import { stopTimer, syncPracticeWakeLock, showPracticeStage, speakCurrent, showCustomLesson, collapseSidebarForLesson } from "./stage.js";
+import { stopTimer, syncVoiceLock, showPracticeStage, speakCurrent, showCustomLesson, collapseSidebarForLesson } from "./stage.js";
 
 let lessonLoadRevision = 0;
 export let pendingLessonLoad = 0;
@@ -176,7 +176,7 @@ function setPresentedEntries(entries) {
         completeLesson();
     }
     setPracticeTotalWords(practice.phrases.length);
-    syncPracticeWakeLock();
+    syncVoiceLock();
 }
 
 // Drill: the lesson's shuffled pass. English: the pool's words, spaced with new

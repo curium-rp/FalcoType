@@ -13,7 +13,7 @@ import { expectedOutline, resetStrokePath } from "./outlines.js";
 import { editing, drillLinkBlocked } from "./grading.js";
 import { syncLearningQueue } from "./session.js";
 import { armHintDelay, renderMaterial, renderStats } from "./view.js";
-import { activeWindow, syncPracticeWakeLock } from "./stage.js";
+import { activeWindow, syncVoiceLock } from "./stage.js";
 
 const stenoUndoStack = [];
 const learningUndoPoints = [];
@@ -142,7 +142,7 @@ function restoreStenoUndo(snap, { errorRevealed = false } = {}) {
     if (input) input.value = snap.input || "";
     renderMaterial();
     renderStats();
-    syncPracticeWakeLock();
+    syncVoiceLock();
 }
 
 function findUndoEntry(seq) {
@@ -181,7 +181,7 @@ function clearCurrentWord({ errorRevealed = false } = {}) {
     if (input) input.value = "";
     renderMaterial();
     renderStats();
-    syncPracticeWakeLock();
+    syncVoiceLock();
 }
 
 /**
