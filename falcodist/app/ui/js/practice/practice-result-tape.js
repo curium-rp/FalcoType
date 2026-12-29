@@ -78,7 +78,7 @@ export function replayTapeRows(recording, frames) {
             while (pending.length && pending.at(-1).frame.id > event.head) pending.pop().undoneAt = event.id;
             rewound = true;
         } else if (event.type === "undo") {
-            if (!rewound) {
+            if (!rewound && !event.noop) {
                 const index = event.seq ? pending.findLastIndex(row => row.frame.seq === event.seq) : pending.length - 1;
                 if (index >= 0) {
                     // Translator undo can rewind multiple strokes to a known sequence.

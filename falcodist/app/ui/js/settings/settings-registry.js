@@ -19,7 +19,14 @@ import { toggleSettingsDrawer } from "../core/ui.js";
 import { ENGLISH_POOLS, isEnglishActivity, englishPool, englishInput } from "../practice/english-run.js";
 import { learningApplies, learningSwitch } from "../practice/learning/learning-switch.js";
 import { saveTape } from "../practice/paper-tape.js";
-import { detectSystemFonts, isSidebarCollapsed, fontStack } from "./typography.js";
+import {
+  detectSystemFonts,
+  isSidebarCollapsed,
+  fontStack,
+  listCustomFonts,
+  isCustomFont,
+  customFontDisplayLabel,
+} from "./typography.js";
 import { openLayoutModal } from "./layout-settings.js";
 import {
   keyboardVisual,
@@ -193,10 +200,26 @@ function activeProfile(ctx) {
 
 function fontChoices() {
   const { detected, generics } = detectSystemFonts();
-  const names = [...detected, ...generics];
+  const custom = listCustomFonts().map(font => ({
+    value: font.id,
+    label: `${font.label} (Custom)`,
+    fontFamily: fontStack(font.id),
+  }));
+  const system = [...detected, ...generics].map(name => ({
+    value: name,
+    label: name,
+    fontFamily: fontStack(name),
+  }));
+  const choices = [...custom, ...system];
   const current = getZone(state.bookPractice ? "book.text" : "practice.text").font_family;
-  if (current && !names.includes(current)) names.unshift(current);
-  return names.map(name => ({ value: name, label: name, fontFamily: fontStack(name) }));
+  if (current && !choices.some(item => item.value === current)) {
+    choices.unshift({
+      value: current,
+      label: isCustomFont(current) ? `${customFontDisplayLabel(current)} (Missing)` : current,
+      fontFamily: fontStack(current),
+    });
+  }
+  return choices;
 }
 
 function themeChoices() {
@@ -991,6 +1014,24 @@ const RAW_ENTRIES = [
     key: "cursor_smooth",
     kind: "choice",
     choices: choiceList([["off", "Off"], ["fast", "Fast"], ["medium", "Medium"], ["slow", "Slow"]]),
+  },
+  {
+    id: "drawer.cursor_blink",
+    category: "Typing",
+    label: "Text cursor blinking",
+    keywords: ["cursor", "caret", "blink", "blinking", "solid", "smooth", "phase", "expand", "pulse", "animation"],
+    scope: "mode",
+    surface: "drawer",
+    key: "cursor_blink",
+    kind: "choice",
+    liveVisual: true,
+    choices: choiceList([
+      ["solid", "Solid"],
+      ["blink", "Blink"],
+      ["smooth", "Smooth"],
+      ["phase", "Phase"],
+      ["expand", "Expand"],
+    ]),
   },
   {
     id: "practice.drawer.case_sensitive",

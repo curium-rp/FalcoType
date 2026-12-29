@@ -7,10 +7,12 @@ import { openHistoryUI } from "../history/history.js";
 import { toggleHistorySettings } from "../history/history-settings.js";
 import { initPracticeModeSwitch } from "../practice/practice-mode-switch.js";
 import { getZone, saveZone } from "../core/settings-zones.js";
+import { focusTypingInput, hasBlockingOverlay } from "../core/overlays.js";
 import { clickSidebarToggle } from "./sidebar.js";
 import { ALTERNATIVE_STROKE_CHOICES } from "../steno-app/alt-strokes-menu.js";
 import { CURRENT_STROKE_CHOICES } from "../steno-app/steno-board.js";
 import { toggleSettingsPalette } from "../settings/command-palette.js";
+import { openModelManagerModal } from "../reader/downloader.js";
 
 function nativeApi() {
   return window.pywebview?.api || null;
@@ -148,12 +150,21 @@ function wireMenubar() {
   });
 
   document.addEventListener("keydown", (e) => {
-    if (e.key === "Escape") {
-      const stenoControl = document.activeElement?.closest("#stenoMenuContent");
-      closeAllMenus();
-      if (stenoControl) document.getElementById("stenoMenuTrigger")?.focus();
-    }
-  });
+    if (e.key !== "Escape" || e.defaultPrevented || !menubarIsOpen()) return;
+    const openMenus = [
+      ...document.querySelectorAll(".menubar-item.open"),
+      document.getElementById("typoFloatMenu"),
+      document.getElementById("settingsMenuTrigger"),
+    ].filter(Boolean);
+    if (hasBlockingOverlay({ exclude: openMenus, includeMenus: true, includeStageViews: false })) return;
+    const stenoControl = document.activeElement?.closest?.("#stenoMenuContent");
+    const layoutOpen = !!document.getElementById("keyboardLayoutMenuTrigger")?.closest(".menubar-item.open");
+    e.preventDefault();
+    e.stopImmediatePropagation();
+    closeAllMenus();
+    if (stenoControl) document.getElementById("stenoMenuTrigger")?.focus();
+    else if (layoutOpen) focusTypingInput();
+  }, true);
 }
 
 function wireFileMenu() {
@@ -169,6 +180,10 @@ function wireFileMenu() {
   document.getElementById("topbarAddLessonBtn")?.addEventListener("click", () => {
     closeAllMenus();
     document.getElementById("practiceAddLessonBtn")?.click();
+  });
+  document.getElementById("topbarResourcesBtn")?.addEventListener("click", () => {
+    closeAllMenus();
+    void openModelManagerModal("updates");
   });
 }
 
@@ -465,8 +480,32 @@ function setFullscreenChrome(fullscreen) {
   }
 }
 
+function isNativeFrame() {
+  return document.documentElement.dataset.nativeFrame === "true";
+}
+
+function setNativeFrameChrome(enabled) {
+  const native = !!enabled;
+  if (native) document.documentElement.dataset.nativeFrame = "true";
+  else delete document.documentElement.dataset.nativeFrame;
+  const controls = document.querySelector(".window-controls");
+  if (controls) {
+    controls.hidden = native;
+    controls.setAttribute("aria-hidden", native ? "true" : "false");
+    controls.querySelectorAll("button").forEach((btn) => {
+      btn.disabled = native;
+      btn.tabIndex = native ? -1 : 0;
+    });
+  }
+  const dragEl = document.getElementById("titlebarDrag");
+  if (dragEl) dragEl.hidden = native;
+}
+
 function applyWindowState(state) {
   if (!state || typeof state !== "object") return;
+  if (typeof state.native_frame === "boolean") {
+    setNativeFrameChrome(state.native_frame);
+  }
   if (state.fullscreen) {
     setFullscreenChrome(true);
     return;
@@ -516,6 +555,7 @@ async function toggleFullscreen() {
 }
 
 function wireWindowControls() {
+  setNativeFrameChrome(isNativeFrame());
   window.__lrSetMaximized = setMaximizedChrome;
   window.__lrSetFullscreen = setFullscreenChrome;
   window.__lrSetMaxHover = () => {
@@ -528,18 +568,24 @@ function wireWindowControls() {
     document.getElementById("winRestoreBtn")?.classList.remove("active-native");
   };
 
-  document.getElementById("winMinBtn")?.addEventListener("click", () => nativeCall("minimize"));
+  document.getElementById("winMinBtn")?.addEventListener("click", () => {
+    if (isNativeFrame()) return;
+    nativeCall("minimize");
+  });
   document.getElementById("winMaxBtn")?.addEventListener("click", (e) => {
+    if (isNativeFrame()) return;
     e.preventDefault();
     e.stopPropagation();
     toggleMaximize();
   });
   document.getElementById("winRestoreBtn")?.addEventListener("click", (e) => {
+    if (isNativeFrame()) return;
     e.preventDefault();
     e.stopPropagation();
     toggleMaximize();
   });
   document.getElementById("winCloseBtn")?.addEventListener("click", (e) => {
+    if (isNativeFrame()) return;
     e.preventDefault();
     e.stopPropagation();
     nativeCall("close");
@@ -547,6 +593,7 @@ function wireWindowControls() {
 
   const bar = document.getElementById("appTopBar");
   bar?.addEventListener("dblclick", (e) => {
+    if (isNativeFrame()) return;
     if (e.target.closest("button, input, select, .no-drag, .pywebview-no-drag")) return;
     toggleMaximize();
   });
@@ -564,6 +611,7 @@ function wireWindowControls() {
   syncFromNative();
 
   window.addEventListener("keydown", (e) => {
+    if (isNativeFrame()) return;
     if (e.key !== "F11") return;
     e.preventDefault();
     e.stopPropagation();
@@ -585,7 +633,7 @@ function wireTitlebarDrag() {
   let hasDragged = false;
   const DRAG_THRESHOLD = 5;
 
-  const isDragTarget = (e) => e.button === 0 && !e.target.closest("button, input, select, .no-drag, .pywebview-no-drag");
+  const isDragTarget = (e) => !isNativeFrame() && e.button === 0 && !e.target.closest("button, input, select, .no-drag, .pywebview-no-drag");
   // Grabbing the bar must not take focus from the lesson input.
   targetEl.addEventListener("mousedown", (e) => {
     if (isDragTarget(e)) e.preventDefault();
@@ -619,7 +667,7 @@ function wireTitlebarDrag() {
   });
 
   window.addEventListener("pointermove", (e) => {
-    if (!isDown || hasDragged) return;
+    if (isNativeFrame() || !isDown || hasDragged) return;
 
     const currentScreenX = Math.round(e.screenX || 0);
     const currentScreenY = Math.round(e.screenY || 0);
@@ -659,11 +707,6 @@ function wireTitlebarDrag() {
 function wireSidebarToggle() {
   const btn = document.getElementById("topbarSidebarToggle");
   if (!btn) return;
-  const focusInput = () => {
-    if (!document.body.classList.contains("practice-mode")) return;
-    const id = document.body.classList.contains("book-practice-mode") ? "bookPracticeInput" : "practiceInput";
-    document.getElementById(id)?.focus({ preventScroll: true });
-  };
   const sidebar = document.querySelector(".sidebar");
   // No title: in Practice a hover floats the sidebar, and a tooltip would sit on it.
   const paint = () => {
@@ -680,15 +723,7 @@ function wireSidebarToggle() {
   btn.addEventListener("click", () => {
     btn.blur();
     clickSidebarToggle();
-    focusInput();
-  });
-  btn.addEventListener("keydown", (e) => {
-    if (e.key === " " || e.key === "Spacebar" || e.key === "Enter") {
-      e.preventDefault();
-      e.stopPropagation();
-      btn.blur();
-      focusInput();
-    }
+    focusTypingInput();
   });
 }
 
@@ -746,33 +781,6 @@ export function initTopBar() {
   wireSidebarToggle();
   wireClock();
   wireNoDragChrome();
-  
-  initTightModeObserver();
 
   document.addEventListener("lr-theme-change", syncThemeMenu);
-}
-
-export function initTightModeObserver() {
-  const checkTightMode = () => {
-    const rootStyle = getComputedStyle(document.documentElement);
-    const bodyStyle = getComputedStyle(document.body);
-    const lhStr = rootStyle.getPropertyValue('--reader-line-height') || bodyStyle.getPropertyValue('--reader-line-height');
-    
-    let lh = 1.8;
-    if (lhStr) {
-      if (lhStr.includes('%')) lh = parseFloat(lhStr) / 100;
-      else lh = parseFloat(lhStr);
-    }
-    
-    if (lh < 1.45) {
-      document.body.classList.add('tight-highlight-mode');
-    } else {
-      document.body.classList.remove('tight-highlight-mode');
-    }
-  };
-
-  checkTightMode();
-  const observer = new MutationObserver(checkTightMode);
-  observer.observe(document.documentElement, { attributes: true, attributeFilter: ['style'] });
-  observer.observe(document.body, { attributes: true, attributeFilter: ['style'] });
 }

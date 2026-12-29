@@ -4,6 +4,15 @@ import { state } from "../core/state.js";
 import { getBookDisplaySettings } from "./book-profile.js";
 import { getZone, saveZones, previewZone, zoneDefaults } from "../core/settings-zones.js";
 import { keyboardVisual } from "../keyboard/profiles.js";
+import {
+  createFontPickerController,
+  customFontFallbackLabel,
+  customFontStack,
+  ensureCustomFontLoaded,
+  getCustomFonts,
+  isCustomFontValue,
+  refreshCustomFonts,
+} from "../localreader/custom-fonts.js";
 
 // The Settings, Crop and Layout menus edit the active mode's text, display and
 // board zones (practice.* or book.*). Sliders preview while dragged and save on
@@ -139,6 +148,7 @@ const profile = () => bookDisplayActive ? "book" : "practice";
 // Same source as the Layout menu's Steno/QWERTY switch; Practice shows QWERTY in English.
 const qwertyVisualActive = () => keyboardVisual(bookDisplayActive ? "book" : "normal") === "qwerty";
 let fontsCache = null;
+let fontPicker = null;
 
 // Practice text is always justified; Book's alignment follows LocalReader.
 function practiceView() {
@@ -217,36 +227,26 @@ function fallbackFor(fontName) {
 
 export function fontStack(fontName) {
   const name = fontName || "Georgia";
+  if (isCustomFontValue(name)) return customFontStack(name);
   if (name === "serif" || name === "sans-serif" || name === "monospace") return name;
   const fallback = fallbackFor(name);
   return `"${name}", ${fallback}`;
 }
 
-function fillFontSelect(preferred) {
-  const select = document.getElementById("fontFamilySelect");
-  if (!select) return;
-  const { os, detected, generics } = detectSystemFonts();
-  select.innerHTML = "";
-  const detectedGroup = document.createElement("optgroup");
-  detectedGroup.label = `System (${os})`;
-  detected.forEach((name) => {
-    const opt = document.createElement("option");
-    opt.value = name;
-    opt.textContent = name;
-    opt.style.fontFamily = fontStack(name);
-    detectedGroup.appendChild(opt);
-  });
-  if (detected.length) select.appendChild(detectedGroup);
-  const genericGroup = document.createElement("optgroup");
-  genericGroup.label = "Generic";
-  generics.forEach((name) => {
-    const opt = document.createElement("option");
-    opt.value = name;
-    opt.textContent = name;
-    genericGroup.appendChild(opt);
-  });
-  select.appendChild(genericGroup);
-  select.value = preferred;
+export function listCustomFonts() {
+  return getCustomFonts();
+}
+
+export function isCustomFont(fontName) {
+  return isCustomFontValue(fontName);
+}
+
+export function customFontDisplayLabel(fontName) {
+  return customFontFallbackLabel(fontName);
+}
+
+export function refreshCustomFontCatalog() {
+  return refreshCustomFonts();
 }
 
 let marginEditingMode = null;
@@ -283,6 +283,9 @@ export function getActiveControlMargins() {
 
 export function applyReaderTypography() {
   const s = view();
+  if (isCustomFontValue(s.font_family)) {
+    void ensureCustomFontLoaded(s.font_family).catch(() => {});
+  }
   const root = bookDisplayActive ? document.getElementById("bookPracticeStage") : document.documentElement;
   root.style.setProperty("--reader-font-family", fontStack(s.font_family));
   root.style.setProperty("--reader-font-size", `${s.font_size}px`);
@@ -343,13 +346,7 @@ function syncControlUi() {
   if (profileBadge) profileBadge.textContent = bookDisplayActive ? "Book" : "Normal";
   const displayBadge = document.getElementById("cropProfileBadge");
   if (displayBadge) displayBadge.textContent = bookDisplayActive ? "Book" : "Practice";
-  const family = document.getElementById("fontFamilySelect");
-  if (family) {
-    if (![...family.options].some(option => option.value === s.font_family)) {
-      const option = document.createElement("option"); option.value = option.textContent = s.font_family; family.append(option);
-    }
-    family.value = s.font_family;
-  }
+  fontPicker?.sync();
   setSlider("fontSizeSlider", s.font_size);
   const textSizeVal = document.getElementById("textSizeVal");
   if (textSizeVal) textSizeVal.textContent = String(s.font_size);
@@ -469,10 +466,12 @@ export function openTypoMenu() {
   if (!menu) return;
   menu.classList.add("open");
   menu.setAttribute("aria-hidden", "false");
+  fontPicker?.sync({ snap: true });
   syncControlUi();
   positionTypoMenu();
   requestAnimationFrame(positionTypoMenu);
   renderIcons();
+  void fontPicker?.refresh();
 }
 
 function wireFloatMenu() {
@@ -484,15 +483,9 @@ function wireFloatMenu() {
   window.addEventListener("resize", () => {
     if (isTypoMenuOpen()) positionTypoMenu();
   });
-  document.addEventListener("keydown", (e) => {
-    if (e.key === "Escape") closeTypoMenu();
-  });
 }
 
 function wireControls() {
-  const fontSelect = document.getElementById("fontFamilySelect");
-  if (fontSelect) fontSelect.onchange = () => changeRender({ font_family: fontSelect.value }, true);
-
   const bindSlider = (id, key, parse = Number) => {
     const slider = document.getElementById(id);
     if (!slider) return;
@@ -571,12 +564,37 @@ function wireControls() {
   });
 }
 
-export function initTypography() {
+export async function initTypography() {
+  window.__lrResolveFontStack = (name) => {
+    if (isCustomFontValue(name)) void ensureCustomFontLoaded(name).catch(() => {});
+    return fontStack(name);
+  };
+  await refreshCustomFonts();
+  const bootZone = getZone("app.startup").mode === "book" ? "book.text" : "practice.text";
+  const initialFont = getZone(bootZone).font_family;
+  if (isCustomFontValue(initialFont)) {
+    // Load asynchronously so large CJK fonts never stall startup; custom-font-loaded repaints when ready.
+    void ensureCustomFontLoaded(initialFont).catch(() => {});
+  }
+  fontPicker = createFontPickerController({
+    getFont: () => view().font_family,
+    getContext: () => profile(),
+    setFont: (value, targetProfile) => {
+      const target = targetProfile || profile();
+      saveZones({ [`${target}.text`]: { font_family: value } })
+        .catch(error => showToast(error.message || `Could not save ${target === "book" ? "Book" : "Practice"} display settings`, "error"));
+    },
+    detectSystemFonts,
+    fontStack,
+    onFontsChanged: () => applyReaderTypography(),
+  });
   for (const name of ["keyboard-visual-change", "normal-keyboard-change", "normal-keyboard-source"])
     document.addEventListener(name, syncControlUi);
+  document.addEventListener("custom-font-loaded", () => applyReaderTypography());
   document.addEventListener("book-practice-change", event => {
     bookDisplayActive = event.detail.active;
     marginEditingMode = null;
+    fontPicker?.snapSourceToActive();
     applyReaderTypography();
   });
   document.addEventListener("book-display-change", () => { if (bookDisplayActive) applyReaderTypography(); });
@@ -584,7 +602,8 @@ export function initTypography() {
     if (!PRACTICE_ZONES.has(event.detail.zone)) return;
     if (!bookDisplayActive) applyReaderTypography();
   });
-  fillFontSelect(view().font_family);
+  fontPicker.wire();
+  fontPicker.sync({ snap: true });
   wireControls();
   wireFloatMenu();
   const sidebar = document.querySelector(".sidebar");

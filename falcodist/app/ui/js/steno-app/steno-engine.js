@@ -1,6 +1,7 @@
 import { ensureStenoDict, isDictReady, resetStrokeBuffer, translateStroke, getStenoBufferEpoch, normalizeDictionaryProfile, profileTheory } from "./steno-dict.js";
 import { fetchJSON } from "../core/api.js";
 import { loadZone, saveZone } from "../core/settings-zones.js";
+import { hasBlockingOverlay } from "../core/overlays.js";
 import { getCustomLayoutConfig, loadCustomLayout } from "../settings/customize.js";
 import { PloverHidReceiver } from "./plover-hid.js";
 import { PloverLifeLink } from "./plover-life.js";
@@ -201,8 +202,7 @@ function shouldInterceptKeyboard(e) {
   // If target is an input/textarea in a modal (e.g. typing in search), don't intercept unless it's practice input or test pad
   if (document.body?.classList?.contains?.("book-practice-mode") &&
       !bookCommand && !chordTest && (active?.id !== "bookPracticeInput" || active.readOnly)) return false;
-  const palette = document.getElementById("settingsPalette");
-  if (palette && !palette.hidden) return false;
+  if (!bookCommand && !chordTest && hasBlockingOverlay({ includeMenus: true })) return false;
   if (active?.closest?.("#settingsPalette, #paperTapeQuickSettings, #paperTape, #inAppTapeSettings, #dictionarySettings, #keyboardLayoutMenuTrigger, #keyboardLayoutMenuContent, .normal-keyboard-panel, .normal-keyboard-controls")) return false;
   if (active && (active.tagName === "INPUT" || active.tagName === "TEXTAREA")) {
     const commandField = !!(active.dataset?.bookResultContext && active.dataset.bookResultContext === resultContext);
@@ -1014,9 +1014,11 @@ export async function restoreStenoInput() {
   }
 }
 
+let profileEpoch = 0;
+
 export async function setDictionaryProfile(profile, { persist = true } = {}) {
   retireInput();
-  const epoch = inputEpoch;
+  const loadEpoch = ++profileEpoch;
   dictionaryProfile = normalizeDictionaryProfile(profile);
   theory = profileTheory(dictionaryProfile);
   if (persist) {
@@ -1026,7 +1028,7 @@ export async function setDictionaryProfile(profile, { persist = true } = {}) {
   }
   resetStrokeBuffer();
   const loaded = await ensureStenoDict(dictionaryProfile);
-  if (epoch === inputEpoch) document.dispatchEvent(new CustomEvent("steno-theory-changed", { detail: { theory, profile: dictionaryProfile } }));
+  if (loadEpoch === profileEpoch) document.dispatchEvent(new CustomEvent("steno-theory-changed", { detail: { theory, profile: dictionaryProfile } }));
   return loaded;
 }
 

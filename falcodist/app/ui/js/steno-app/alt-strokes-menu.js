@@ -53,8 +53,8 @@ function ensureMenu() {
     });
     document.addEventListener("pointerdown", event => { if (!menu.contains(event.target)) closeMenu({ restoreFocus: false }); }, true);
     document.addEventListener("keydown", event => {
-        if (event.key !== "Escape" || menu.classList.contains("hidden")) return;
-        event.preventDefault(); event.stopPropagation();
+        if (event.key !== "Escape" || event.defaultPrevented || menu.classList.contains("hidden")) return;
+        event.preventDefault(); event.stopImmediatePropagation();
         closeMenu();
     }, true);
     window.addEventListener("blur", () => closeMenu({ restoreFocus: false }));

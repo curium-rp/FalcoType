@@ -307,6 +307,9 @@ export class BookHelper {
         }
         this.ownerValue = freeze({ run_id: context.run_id, target_id: context.target_id, generation: this.generation,
             theory, dictionary_generation: snapshot?.generation ?? null });
+        if (snapshot && snapshot.theory === theory && (snapshot.load_error || snapshot.complete === false)) {
+            this.publish("unavailable", { reason: "lookup_failed" }); return this.value;
+        }
         if (!snapshot || snapshot.installed === false || snapshot.theory !== theory) { this.publish("unavailable", { reason: "dictionary_loading" }); return this.value; }
         const owner = this.ownerValue, job = new AbortController(); this.lookup = job;
         if (input?.theory === theory && input.dictionary_generation === snapshot.generation && Array.isArray(input.events)) {

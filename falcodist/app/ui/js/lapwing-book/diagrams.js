@@ -89,29 +89,74 @@ function followApp() {
 
 // ---- Shared parts: the word being written, the picture, the presses ----
 
-// frames: [{ ms, ... }]; show(frame) paints one. Paused while off screen.
+const visibilityListeners = new Set();
+let bookOpen = true;
+let visibilityWired = false;
+
+function isBookActive() {
+  if (!bookOpen || document.hidden) return false;
+  const host = bookHost();
+  if (host?.isOpen && !host.isOpen()) return false;
+  return true;
+}
+
+function wireBookVisibility() {
+  if (visibilityWired) return;
+  visibilityWired = true;
+  const notify = () => visibilityListeners.forEach((fn) => fn());
+  window.addEventListener("message", (event) => {
+    if (event.origin !== location.origin) return;
+    if (event.data?.type === "lapwing-book-hidden") {
+      bookOpen = false;
+      notify();
+    } else if (event.data?.type === "lapwing-book-shown") {
+      bookOpen = true;
+      notify();
+    }
+  });
+  document.addEventListener("visibilitychange", notify);
+}
+
+function onBookVisibility(fn) {
+  wireBookVisibility();
+  visibilityListeners.add(fn);
+  return () => visibilityListeners.delete(fn);
+}
+
+// frames: [{ ms, ... }]; show(frame) paints one. Paused while off screen or hidden.
 function play(host, frames, show) {
-  let index = 0, timer = 0, visible = false;
+  let index = 0, timer = 0, intersecting = false, running = false;
   show(frames[0]);
   if (frames.length < 2) return () => {};
   const next = () => {
+    if (!running || !isBookActive()) {
+      running = false;
+      return;
+    }
     show(frames[index]);
     timer = setTimeout(() => { index = (index + 1) % frames.length; next(); }, frames[index].ms);
   };
-  const observer = new IntersectionObserver(([entry]) => {
-    if (entry.isIntersecting === visible) return;
-    visible = entry.isIntersecting;
+  const sync = () => {
+    const shouldRun = intersecting && isBookActive();
+    if (shouldRun === running) return;
+    running = shouldRun;
     clearTimeout(timer);
-    if (visible) next();
+    timer = 0;
+    if (running) next();
+  };
+  const observer = new IntersectionObserver(([entry]) => {
+    intersecting = entry.isIntersecting;
+    sync();
   });
   observer.observe(host);
-  return () => { observer.disconnect(); clearTimeout(timer); };
+  const stopVis = onBookVisibility(sync);
+  return () => { observer.disconnect(); stopVis(); clearTimeout(timer); running = false; };
 }
 
 // The book's carets are the app's text cursor (core/text-cursor.js): the demo's
 // is the default bar, a typed line's an underline under the next letter.
-const DEMO_CURSOR = Object.freeze({ cursor_style: "default", cursor_smooth: "medium" });
-const TYPED_CURSOR = Object.freeze({ cursor_style: "underline", cursor_smooth: "medium" });
+const DEMO_CURSOR = Object.freeze({ cursor_style: "default", cursor_smooth: "medium", cursor_blink: "smooth" });
+const TYPED_CURSOR = Object.freeze({ cursor_style: "underline", cursor_smooth: "medium", cursor_blink: "smooth" });
 let cursorStyled = false;
 
 function bookCursor(element) {
@@ -597,8 +642,12 @@ class StenoDemo extends HTMLElement {
     this.showWord(0, 0);
     this.paint();
 
-    let timer = 0, visible = false;
+    let timer = 0, intersecting = false, running = false;
     const tick = () => {
+      if (!running || !isBookActive()) {
+        running = false;
+        return;
+      }
       if (!this.steps) {
         this.planning ||= this.plan().finally(() => { this.planning = null; });
         timer = setTimeout(tick, 300);
@@ -622,16 +671,23 @@ class StenoDemo extends HTMLElement {
       if (end) this.finished(true);
       timer = setTimeout(tick, end ? 3500 : step.ms);
     };
-    const observer = new IntersectionObserver(([entry]) => {
-      if (entry.isIntersecting === visible) return;
-      visible = entry.isIntersecting;
+    const sync = () => {
+      const shouldRun = intersecting && isBookActive();
+      if (shouldRun === running) return;
+      running = shouldRun;
       clearTimeout(timer);
-      if (visible) tick();
+      timer = 0;
+      if (running) tick();
+    };
+    const observer = new IntersectionObserver(([entry]) => {
+      intersecting = entry.isIntersecting;
+      sync();
     });
     observer.observe(this);
+    const stopVis = onBookVisibility(sync);
     const resizeObserver = typeof ResizeObserver !== "undefined" ? new ResizeObserver(() => this.syncCaret(false)) : null;
     if (this.lines) resizeObserver?.observe(this.lines);
-    this.stop = () => { observer.disconnect(); resizeObserver?.disconnect(); clearTimeout(timer); this.cursor?.dispose(); this.cursor = null; };
+    this.stop = () => { observer.disconnect(); stopVis(); resizeObserver?.disconnect(); clearTimeout(timer); running = false; this.cursor?.dispose(); this.cursor = null; };
   }
 
   disconnectedCallback() {
@@ -1102,44 +1158,213 @@ class StenoSheet extends HTMLElement {
 
 // ---- <steno-emily> ----
 
-// <steno-emily system="symbols|modifiers">: Chapter 25's two graphics, read
-// from the app's own Lapwing dictionaries (steno-app/lapwing/emily-*.js), so
-// they show what the app writes. First the reader's board with each part of
-// the stroke in its color, named beside it; then every symbol group: its keys
-// as a small 3×2 picture over what it writes plain and with each variant.
-const STAR_IDS = ["star", "leftStar", "rightStar", "leftStarUpper", "leftStarLower", "rightStarUpper", "rightStarLower"];
+// <steno-emily system="symbols|modifiers">: Chapter 25's two infographics,
+// matching the Steno Explainers visual layout while reading every symbol,
+// key, and command cell live from FalcoType's loaded Lapwing dictionaries.
 const EMILY = Object.freeze({
   symbols: {
-    parts: [
-      { tone: "group-starter", name: "Unique starter", keys: "SKWH", ids: ["leftSUpper", "leftSLower", "leftK", "leftW", "leftH"] },
-      { tone: "group-spacing", name: "Spacing", keys: "A O", note: "A: space before · O: space after", ids: ["leftA", "leftO"] },
-      { tone: "group-capital", name: "Capitalize after", keys: "*", ids: STAR_IDS },
-      { tone: "group-variant", name: "Variants", keys: "E U", note: "the rows of the table", ids: ["rightE", "rightU"] },
-      { tone: "group-symbol", name: "Symbol groups", keys: "FRPBLG", note: "the columns of the table", ids: ["rightF", "rightR", "rightP", "rightB", "rightL", "rightG"] },
-      { tone: "group-repeat", name: "Repetition", keys: "T S", note: "S ×2 · T ×3 · TS ×4", ids: ["rightT", "rightS"] },
-    ],
+    alt: "Emily's symbols chart",
     tableKey: "symbols",
     grid: ["F", "P", "L", "R", "B", "G"],
     variants: ["E", "U"],
-    blank: "space",
+    blank: "standard space",
   },
   modifiers: {
-    parts: [
-      { tone: "group-character", name: "Character keys", keys: "STKPWHR AO * EU",
-        note: "letters as fingerspelled · numbers with AO: S 8 + K 4 + W 2 + R 1, with TP for F1–F12 · symbols with *: the left hand picks one, A and O its variant (the table below)",
-        ids: ["leftSUpper", "leftSLower", "leftT", "leftK", "leftP", "leftW", "leftH", "leftR", "leftA", "leftO", "rightE", "rightU", ...STAR_IDS] },
-      { tone: "group-ctrl", name: "Ctrl", keys: "F", ids: ["rightF"] },
-      { tone: "group-shift", name: "Shift", keys: "R", ids: ["rightR"] },
-      { tone: "group-super", name: "Super / Win / Cmd", keys: "P", ids: ["rightP"] },
-      { tone: "group-alt", name: "Alt", keys: "B", ids: ["rightB"] },
-      { tone: "group-ender", name: "Unique ender", keys: "LGTS", ids: ["rightL", "rightG", "rightT", "rightS"] },
-    ],
+    alt: "Emily's modifiers chart",
     tableKey: "modifiers",
     grid: ["T", "P", "H", "K", "W", "R"],
     variants: ["A", "O"],
     blank: "",
   },
 });
+
+// Standard steno board geometry (218 × 96) for the poster infographics.
+const EMILY_BOARD_KEYS = Object.freeze({
+  S:   { x: 0,   y: 0,    w: 18, h: 56.5, shape: "round" },
+  T:   { x: 21,  y: 0,    w: 18, h: 26,   shape: "rect" },
+  K:   { x: 21,  y: 28.5, w: 18, h: 28,   shape: "round" },
+  P:   { x: 42,  y: 0,    w: 18, h: 26,   shape: "rect" },
+  W:   { x: 42,  y: 28.5, w: 18, h: 28,   shape: "round" },
+  H:   { x: 63,  y: 0,    w: 18, h: 26,   shape: "rect" },
+  R:   { x: 63,  y: 28.5, w: 18, h: 28,   shape: "round" },
+  "*": { x: 87,  y: 0,    w: 22, h: 56.5, shape: "step-right" },
+  F:   { x: 112, y: 0,    w: 18, h: 26,   shape: "rect" },
+  R2:  { x: 112, y: 28.5, w: 18, h: 28,   shape: "round" },
+  P2:  { x: 133, y: 0,    w: 18, h: 26,   shape: "rect" },
+  B:   { x: 133, y: 28.5, w: 18, h: 28,   shape: "round" },
+  L:   { x: 154, y: 0,    w: 18, h: 26,   shape: "rect" },
+  G:   { x: 154, y: 28.5, w: 18, h: 28,   shape: "round" },
+  T2:  { x: 175, y: 0,    w: 18, h: 26,   shape: "rect" },
+  S2:  { x: 175, y: 28.5, w: 18, h: 28,   shape: "round" },
+  D:   { x: 196, y: 0,    w: 22, h: 26,   shape: "rect" },
+  Z:   { x: 196, y: 28.5, w: 22, h: 28,   shape: "step-right" },
+  A:   { x: 50,  y: 68,   w: 18, h: 28,   shape: "round" },
+  O:   { x: 71,  y: 68,   w: 18, h: 28,   shape: "round" },
+  E:   { x: 105, y: 68,   w: 18, h: 28,   shape: "round" },
+  U:   { x: 126, y: 68,   w: 18, h: 28,   shape: "round" },
+});
+const ALL_BOARD_KEYS = Object.keys(EMILY_BOARD_KEYS);
+
+// Flat-top, rounded-bottom steno key silhouette ("step-right" adds the * / Z notch).
+function emilyKeyPath(x, y, w, h, shape = "round") {
+  const tr = 1.2;
+  const r = shape === "step-right" ? Math.min(w * 0.41, h * 0.42) : Math.min(w / 2, h * 0.45);
+  const foot = shape === "step-right" ? x + r * 2 : x + w;
+  const sh = y + h - r;
+  return `M${n1(x + tr)} ${n1(y)}H${n1(x + w - tr)}Q${n1(x + w)} ${n1(y)} ${n1(x + w)} ${n1(y + tr)}`
+    + `V${n1(sh)}H${n1(foot)}A${n1(r)} ${n1(r)} 0 0 1 ${n1(foot - r)} ${n1(y + h)}`
+    + `A${n1(r)} ${n1(r)} 0 0 1 ${n1(x)} ${n1(sh)}V${n1(y + tr)}Q${n1(x)} ${n1(y)} ${n1(x + tr)} ${n1(y)}Z`;
+}
+
+function emilyKeyShape(x, y, w, h, shape, tone = "", cls = "lwb-em-key") {
+  const toneCls = tone ? ` is-${tone}` : "";
+  if (shape === "rect") {
+    return `<rect class="${cls}${toneCls}" x="${n1(x)}" y="${n1(y)}" width="${n1(w)}" height="${n1(h)}" rx="1.2"/>`;
+  }
+  return `<path class="${cls}${toneCls}" d="${emilyKeyPath(x, y, w, h, shape)}"/>`;
+}
+
+function emilyBoardSvg(ids, tones, { ox = 0, oy = 0, scale = 1, labels = null } = {}) {
+  return ids.map((id) => {
+    const k = EMILY_BOARD_KEYS[id];
+    const x = ox + k.x * scale, y = oy + k.y * scale, w = k.w * scale, h = k.h * scale;
+    const tone = tones[id] || "";
+    const text = labels?.[id];
+    const labelSvg = text
+      ? `<text class="lwb-em-key-num${tone ? ` is-${tone}` : ""}" x="${n1(x + w / 2)}" y="${n1(y + h / 2)}">${escape(text)}</text>`
+      : "";
+    return emilyKeyShape(x, y, w, h, k.shape, tone) + labelSvg;
+  }).join("");
+}
+
+function emilySymbolsHeaderSvg() {
+  const tones = {
+    S: "red", K: "red", W: "red", H: "red",
+    "*": "blue",
+    A: "amber", O: "amber",
+    E: "green", U: "green",
+    F: "purple", R2: "purple", P2: "purple", B: "purple", L: "purple", G: "purple",
+    T2: "indigo", S2: "indigo",
+  };
+  const boardSvg = emilyBoardSvg(ALL_BOARD_KEYS, tones, { ox: 274, oy: 42, scale: 1 });
+
+  // 4 mini spacing diagrams (AO pairs): none, A, O, AO.
+  const spacingDemos = [
+    { a: false, o: false, before: false, after: false },
+    { a: true,  o: false, before: true,  after: false },
+    { a: false, o: true,  before: false, after: true  },
+    { a: true,  o: true,  before: true,  after: true  },
+  ].map(({ a, o, before, after }, i) => {
+    const x = 68 + i * 38;
+    const cx = x + 12.2;
+    const dot = `<tspan class="lwb-em-dot"${before ? ` dx="3.8"` : ""}>.</tspan>`;
+    const right = `<tspan${after ? ` dx="3.8"` : ""}>x</tspan>`;
+    return emilyKeyShape(x, 74, 11, 18, "round", a ? "amber" : "", "lwb-em-mini")
+      + emilyKeyShape(x + 13.5, 74, 11, 18, "round", o ? "amber" : "", "lwb-em-mini")
+      + `<text class="lwb-em-demo-text" x="${n1(cx)}" y="106" text-anchor="middle">x${dot}${right}</text>`;
+  }).join("");
+
+  // 4 mini repetition diagrams (TS stacks): none (:), S (::), T (:::), TS (::::).
+  const repeatDemos = [
+    { t: false, s: false, dots: ":" },
+    { t: false, s: true,  dots: "::" },
+    { t: true,  s: false, dots: ":::" },
+    { t: true,  s: true,  dots: "::::" },
+  ].map(({ t, s, dots }, i) => {
+    const x = 588 + i * 22;
+    return emilyKeyShape(x, 70, 11, 16, "rect", t ? "indigo" : "", "lwb-em-mini")
+      + emilyKeyShape(x, 88, 11, 17, "round", s ? "indigo" : "", "lwb-em-mini")
+      + `<text class="lwb-em-demo-text" x="${n1(x + 5.5)}" y="119" text-anchor="middle">${dots}</text>`;
+  }).join("");
+
+  return `<svg class="lwb-emily-graphic" viewBox="0 0 750 152" aria-hidden="true">`
+    + boardSvg
+    + spacingDemos
+    + repeatDemos
+    // Leader lines above inactive keys so Repetition crosses D cleanly.
+    + `<path class="lwb-em-line is-blue" d="M372 20V42"/>`
+    + `<path class="lwb-em-line is-amber" d="M324 124H174"/>`
+    + `<path class="lwb-em-line is-indigo" d="M467 55H584"/>`
+    // Annotations.
+    + `<text class="lwb-em-label is-red" x="314.5" y="33" text-anchor="middle">Unique starter</text>`
+    + `<text class="lwb-em-label is-blue" x="372" y="14" text-anchor="middle">Capitalize after</text>`
+    + `<text class="lwb-em-label is-amber" x="168" y="128" text-anchor="end">Spacing</text>`
+    + `<text class="lwb-em-label is-indigo" x="590" y="59" text-anchor="start">Repetition</text>`
+    + `<text class="lwb-em-label is-purple" x="428" y="121" text-anchor="start">Symbol groups</text>`
+    + `<text class="lwb-em-label is-green" x="428" y="138" text-anchor="start">+ Variants</text>`
+    + `</svg>`;
+}
+
+function emilyModifiersHeaderSvg() {
+  const s = 0.8;
+  // Panel 1: Full overview board.
+  const overviewTones = {
+    S: "indigo", T: "indigo", K: "indigo", P: "indigo", W: "indigo", H: "indigo", R: "indigo",
+    "*": "indigo", A: "indigo", O: "indigo", E: "indigo", U: "indigo",
+    F: "green", R2: "green", P2: "green", B: "green",
+    L: "red", G: "red", T2: "red", S2: "red",
+  };
+  const overviewBoard = emilyBoardSvg(ALL_BOARD_KEYS, overviewTones, { ox: 10, oy: 28, scale: s });
+
+  // 2×2 modifier key callout (F=Ctrl, R=Shift, P=Super/Win/Cmd, B=Alt).
+  const modCallout = emilyKeyShape(152, 112, 13, 19, "rect", "blue", "lwb-em-mini")
+    + emilyKeyShape(152, 133, 13, 20, "round", "red", "lwb-em-mini")
+    + emilyKeyShape(167.5, 112, 13, 19, "rect", "amber", "lwb-em-mini")
+    + emilyKeyShape(167.5, 133, 13, 20, "round", "purple", "lwb-em-mini")
+    + `<text class="lwb-em-sublabel is-blue" x="146" y="125.5" text-anchor="end">Ctrl</text>`
+    + `<text class="lwb-em-sublabel is-red" x="146" y="146.5" text-anchor="end">Shift</text>`
+    + `<text class="lwb-em-sublabel is-amber" x="186.5" y="125.5" text-anchor="start">Super/Win/Cmd</text>`
+    + `<text class="lwb-em-sublabel is-purple" x="186.5" y="146.5" text-anchor="start">Alt</text>`;
+
+  // Panel 2: Letters* mini-board.
+  const letterKeys = ["S", "T", "K", "P", "W", "H", "R", "A", "O", "E", "U"];
+  const lettersBoard = emilyBoardSvg(
+    letterKeys,
+    Object.fromEntries(letterKeys.map((k) => [k, "indigo"])),
+    { ox: 294, oy: 28, scale: s }
+  );
+
+  // Panel 3: Numbers mini-board (binary 8, 4, 2, 1 + TP function keys + AO).
+  const numberKeys = ["S", "T", "K", "P", "W", "H", "R", "A", "O"];
+  const numbersBoard = emilyBoardSvg(
+    numberKeys,
+    { S: "red", K: "red", W: "red", R: "red", T: "green", P: "green", A: "blue", O: "blue" },
+    { ox: 438, oy: 28, scale: s, labels: { S: "8", K: "4", W: "2", R: "1" } }
+  );
+
+  // Panel 4: Symbols mini-board (TKPWHR symbol groups + * + AO variants).
+  const symbolKeys = ["S", "T", "K", "P", "W", "H", "R", "*", "A", "O"];
+  const symbolsBoard = emilyBoardSvg(
+    symbolKeys,
+    { T: "purple", K: "purple", P: "purple", W: "purple", H: "purple", R: "purple", "*": "amber", A: "green", O: "green" },
+    { ox: 648, oy: 28, scale: s }
+  );
+
+  return `<svg class="lwb-emily-graphic" viewBox="0 0 750 162" aria-hidden="true">`
+    // Panel 1: Overview + Modifiers callout.
+    + overviewBoard
+    + `<path class="lwb-em-line is-green" d="M128 70.5L145 94H158"/>`
+    + `<text class="lwb-em-title is-indigo" x="53.6" y="18" text-anchor="middle">Character keys</text>`
+    + `<text class="lwb-em-title is-red" x="147" y="18" text-anchor="middle">Unique ender</text>`
+    + `<text class="lwb-em-sublabel is-green" x="162" y="98" text-anchor="start">Modifiers</text>`
+    + modCallout
+    // Panel 2: Letters*.
+    + lettersBoard
+    + `<text class="lwb-em-title" x="351" y="18" text-anchor="middle"><tspan class="is-indigo">Letters</tspan>*</text>`
+    + `<text class="lwb-em-footnote" x="294" y="136" text-anchor="start">* Magnum or Plover fingerspelling.</text>`
+    // Panel 3: Numbers (leader line drawn after keys so it crosses faint H cleanly).
+    + numbersBoard
+    + `<path class="lwb-em-line is-green" d="M486 38.4H516"/>`
+    + `<text class="lwb-em-title" x="470" y="18" text-anchor="middle">Numbers</text>`
+    + `<text class="lwb-em-sublabel is-green" x="521" y="35" text-anchor="start">Function Keys</text>`
+    + `<text class="lwb-em-sublabel is-green" x="521" y="49" text-anchor="start">(F1–F12)</text>`
+    // Panel 4: Symbols.
+    + symbolsBoard
+    + `<text class="lwb-em-title" x="691.5" y="18" text-anchor="middle">Symbols</text>`
+    + `<text class="lwb-em-sublabel is-purple" x="680" y="92" text-anchor="end">Symbol groups</text>`
+    + `<text class="lwb-em-sublabel is-green" x="680" y="107" text-anchor="end">+ Variants</text>`
+    + `</svg>`;
+}
 
 let emilyTablesPromise = null;
 function loadEmilyTables() {
@@ -1159,7 +1384,7 @@ function loadEmilyTables() {
   }
   return emilyTablesPromise;
 }
-const EMILY_COLUMNS = 12;
+
 const KEY_NAMES = Object.freeze({
   tab: "Tab", backspace: "Backspace", delete: "Delete", escape: "Escape", up: "Up", left: "Left", right: "Right", down: "Down",
   page_up: "Page Up", home: "Home", end: "End", page_down: "Page Down", audioplay: "Play", audioprev: "Previous", audionext: "Next",
@@ -1172,15 +1397,22 @@ const KEYSYMS = Object.freeze({
   multiply: "×", plus: "+", comma: ",", minus: "-", period: ".", slash: "/", division: "÷", colon: ":", semicolon: ";", equal: "=",
   question: "?", questiondown: "¿", at: "@", backslash: "\\", asciicircum: "^", guillemotleft: "«", guillemotright: "»",
   underscore: "_", mu: "µ", grave: "`", bar: "|", asciitilde: "~", notsign: "¬", exclamdown: "¡",
+  copyright: "©", registered: "®", yen: "¥", EuroSign: "€", sterling: "£", section: "§", paragraph: "¶",
+  plusminus: "±", degree: "°", brokenbar: "¦", periodcentered: "·",
 });
 const EMILY_COMMANDS = Object.freeze({
-  "{*!}": "delete space", "{*?}": "add space", "{*-|}": "cap last word", "{*<}": "CAPS last word", "{<}": "CAPS next word", "{*>}": "uncap last word",
+  "{*!}":  { macro: "{*!}",  text: "delete space" },
+  "{*?}":  { macro: "{*?}",  text: "add space" },
+  "{*-|}": { macro: "{*-|}", text: "cap last word" },
+  "{*<}":  { macro: "{*<}",  text: "CAPS last word" },
+  "{<}":   { macro: "{<}",   text: "CAPS next word" },
+  "{*>}":  { macro: "{*>}",  text: "uncap last word" },
 });
 
 // What a table entry writes, and how it is shown: a key, a command or a symbol.
 function emilyCell(value, blank) {
-  if (value === "") return blank ? { kind: "command", text: blank } : { kind: "", text: "" };
-  if (EMILY_COMMANDS[value]) return { kind: "command", text: EMILY_COMMANDS[value] };
+  if (value == null || value === "") return blank ? { kind: "muted", text: blank } : { kind: "", text: "" };
+  if (EMILY_COMMANDS[value]) return { kind: "command", ...EMILY_COMMANDS[value] };
   const name = /^\{#(\w+)\}$/.exec(value)?.[1] ?? value;
   if (KEY_NAMES[name.toLowerCase()]) return { kind: "key", text: KEY_NAMES[name.toLowerCase()] };
   if (KEYSYMS[name]) return { kind: "symbol", text: KEYSYMS[name] };
@@ -1188,72 +1420,98 @@ function emilyCell(value, blank) {
   return { kind: "symbol", text: value.replace(/\\([{}])/gu, "$1") };
 }
 
-// Six keys as two rows of three, the pattern's lit.
+// Six keys as two rows of three (upper rects, lower rounded-bottom steno keys).
 function miniKeys(pattern, grid) {
   const keys = grid.map((key, i) => {
-    const x = (i % 3) * 12, y = i < 3 ? 0 : 14;
-    return `<rect class="lwb-mini-key${pattern.includes(key) ? " is-on" : ""}" x="${x + 0.5}" y="${y + 0.5}" width="10" height="${i < 3 ? 12 : 13}" rx="${i < 3 ? 1 : 4}"/>`;
+    const x = (i % 3) * 12 + 0.6, y = i < 3 ? 0.6 : 14.6;
+    const on = pattern.includes(key);
+    return emilyKeyShape(x, y, 10, i < 3 ? 12 : 13, i < 3 ? "rect" : "round", on ? "purple" : "", "lwb-mini-key");
   });
-  return `<svg class="lwb-mini" viewBox="0 0 35 28">${keys.join("")}</svg>`;
+  return `<svg class="lwb-mini" viewBox="0 0 36 29">${keys.join("")}</svg>`;
 }
 
-// Two keys, the variant's lit: none, the left, the right, both.
+// Two rounded-bottom vowel keys, the variant's lit: none, left, right, both.
 function miniVariant(index) {
-  const key = (x, on) => `<rect class="lwb-mini-key${on ? " is-on is-variant" : ""}" x="${x}" y="0.5" width="10" height="14" rx="4"/>`;
-  return `<svg class="lwb-mini lwb-mini-variant" viewBox="0 0 23 15">${key(0.5, index & 1)}${key(12.5, index & 2)}</svg>`;
+  return `<svg class="lwb-mini lwb-mini-variant" viewBox="0 0 24 16">`
+    + emilyKeyShape(0.6, 0.6, 10, 14.5, "round", index & 1 ? "green" : "", "lwb-mini-key")
+    + emilyKeyShape(13, 0.6, 10, 14.5, "round", index & 2 ? "green" : "", "lwb-mini-key")
+    + `</svg>`;
+}
+
+// Balance column count across bands to fit the available width cleanly.
+function emilyColumnsFor(width, count) {
+  const maxCols = Math.max(4, Math.min(18, Math.floor(((width || 750) - 34) / 56)));
+  const bands = Math.max(1, Math.ceil(count / maxCols));
+  return Math.ceil(count / bands);
+}
+
+function renderEmilyCellHtml(cell) {
+  if (cell.kind === "command") {
+    return `<span class="lwb-emily-cell is-command"><span class="lwb-emily-macro">${escape(cell.macro)}</span><span class="lwb-emily-desc">${escape(cell.text)}</span></span>`;
+  }
+  return `<span class="lwb-emily-cell${cell.kind ? ` is-${cell.kind}` : ""}">${escape(cell.text)}</span>`;
 }
 
 class StenoEmily extends HTMLElement {
   connectedCallback() {
-    this.system = EMILY[this.getAttribute("system")] || EMILY.symbols;
-    boards.add(this);
+    const key = this.getAttribute("system") === "modifiers" ? "modifiers" : "symbols";
+    this.system = EMILY[key];
     this.setAttribute("role", "img");
-    this.setAttribute("aria-label", this.getAttribute("alt") || "Emily's symbols chart");
-    const { parts, tableKey, grid, variants, blank } = this.system;
-    const legend = parts.map(({ tone, name, keys, note }) => `<li><span class="lwb-swatch is-${tone}"></span>`
-      + `<span class="lwb-emily-name">${escape(name)}</span> <span class="lwb-outline">${escape(keys)}</span>`
-      + (note ? `<span class="lwb-emily-note">${escape(note)}</span>` : "") + `</li>`).join("");
-    this.innerHTML = `<div class="lwb-emily-top" aria-hidden="true"><div class="lwb-board"></div><ul class="lwb-emily-legend">${legend}</ul></div>`
+    this.setAttribute("aria-label", this.getAttribute("alt") || this.system.alt);
+    const header = key === "modifiers" ? emilyModifiersHeaderSvg() : emilySymbolsHeaderSvg();
+    this.innerHTML = `<div class="lwb-emily-header" aria-hidden="true">${header}</div>`
       + `<div class="lwb-emily-table" aria-hidden="true"></div>`;
-    this.boardHost = this.querySelector(".lwb-board");
-    this.paint();
 
     const tableEl = this.querySelector(".lwb-emily-table");
+    this.tableEl = tableEl;
+    this.groups = null;
+    this.renderedCols = 0;
+
+    this.resize?.disconnect();
+    this.resize = typeof ResizeObserver !== "undefined" ? new ResizeObserver(() => this.paintTable()) : null;
+    this.resize?.observe(this);
+
     this.ready = loadEmilyTables().then((tables) => {
       if (!this.isConnected || !tableEl) return;
-      const table = tables?.[tableKey];
+      const table = tables?.[this.system.tableKey];
       if (!table) {
-        tableEl.innerHTML = `<p class="lwb-emily-note">Download Lapwing dictionaries in Settings to view this chart.</p>`;
+        tableEl.innerHTML = `<p class="lwb-emily-fallback">Enable or download Lapwing dictionaries in Settings to view this chart.</p>`;
         return;
       }
-      const variantNames = ["plain", variants[0], variants[1], variants.join("")];
-      const groups = Object.entries(table);
-      let cells = "";
-      for (let start = 0; start < groups.length; start += EMILY_COLUMNS) {
-        const block = groups.slice(start, start + EMILY_COLUMNS);
-        const pad = "<span></span>".repeat(EMILY_COLUMNS - block.length);
-        if (start) cells += `<span class="lwb-emily-gap"></span>`;
-        cells += `<span></span>` + block.map(([pattern]) => `<span class="lwb-emily-head" title="${escape(pattern || "no keys")}">${miniKeys(pattern, grid)}</span>`).join("") + pad;
-        variantNames.forEach((variant, index) => {
-          cells += `<span class="lwb-emily-row" title="${escape(variant)}">${miniVariant(index)}</span>`;
-          cells += block.map(([, entry]) => {
-            const { kind, text } = emilyCell(Array.isArray(entry) ? entry[index] : entry, blank);
-            return `<span class="lwb-emily-cell${kind ? ` is-${kind}` : ""}">${escape(text)}</span>`;
-          }).join("") + pad;
-        });
-      }
-      tableEl.innerHTML = cells;
+      this.groups = Object.entries(table);
+      this.paintTable();
     });
   }
 
   disconnectedCallback() {
-    boards.delete(this);
+    this.resize?.disconnect();
+    this.resize = null;
   }
 
-  paint() {
-    if (!this.boardHost) return;
-    const keyTones = Object.fromEntries(this.system.parts.flatMap(({ tone, ids }) => ids.map((id) => [id, tone])));
-    this.boardHost.innerHTML = renderStrokeDiagrams("-", 1, { customLayout: board, keyTones });
+  paintTable() {
+    if (!this.groups || !this.tableEl) return;
+    const cols = emilyColumnsFor(this.clientWidth, this.groups.length);
+    if (cols === this.renderedCols) return;
+    this.renderedCols = cols;
+    const { grid, variants, blank } = this.system;
+    const variantNames = ["plain", variants[0], variants[1], variants.join("")];
+    this.tableEl.style.setProperty("--lwb-emily-cols", String(cols));
+    let cells = "";
+    for (let start = 0; start < this.groups.length; start += cols) {
+      const block = this.groups.slice(start, start + cols);
+      const pad = "<span></span>".repeat(cols - block.length);
+      if (start) cells += `<span class="lwb-emily-gap"></span>`;
+      cells += `<span></span>`
+        + block.map(([pattern]) => `<span class="lwb-emily-head" title="${escape(pattern || "no keys")}">${miniKeys(pattern, grid)}</span>`).join("")
+        + pad;
+      variantNames.forEach((variant, index) => {
+        cells += `<span class="lwb-emily-row" title="${escape(variant)}">${miniVariant(index)}</span>`;
+        cells += block.map(([, entry]) =>
+          renderEmilyCellHtml(emilyCell(Array.isArray(entry) ? entry[index] : entry, blank))
+        ).join("") + pad;
+      });
+    }
+    this.tableEl.innerHTML = cells;
   }
 }
 

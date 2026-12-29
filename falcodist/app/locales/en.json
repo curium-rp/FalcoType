@@ -161,7 +161,7 @@
     "book_continue_from": "Where Continue goes after a time limit or Stop. After a finished chunk it always goes to the next one.",
     "book_esc_goes_to": "Under 2 minutes, Esc moves here and saves nothing. After that it offers the result first. Ctrl+R always goes to Run start.",
     "book_compromise_punctuation": "Auto accepts equivalent punctuation and displays what you type. Applies to the next run.",
-    "text_cursor": "Outline stays visible without blinking. Movement Off uses a hard blink.",
+    "text_cursor": "Blinking runs only while idle (Solid never blinks). Smooth movement glides between letters and paces to your typing speed; Off snaps immediately.",
     "learn_runaway_limit": "Stops the run at this many mistakes after the selected word count, mistakes on repeats included. 0 never stops."
   }
 }

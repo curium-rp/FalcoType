@@ -54,6 +54,13 @@ export class CaretMaps {
         if (!this.mappers.has(theory)) this.mappers.set(theory, new CaretMap(theory));
         return this.mappers.get(theory);
     }
+    /** Pre-builds the theory's tables and exercises the DP scorer ahead of typing. */
+    warm(theory) {
+        try {
+            if (!theory) return;
+            this.mapper(theory).map(["TER", "PHEU", "TPHAL"], "terminal");
+        } catch { /* fallback remains intact */ }
+    }
     /** rows: [{ steps: [...] }] in preference order; textOf(stroke): that stroke's own
      * dictionary text, asked only when a map is worked out. */
     offer(theory, generation, word, rows, textOf = null) {

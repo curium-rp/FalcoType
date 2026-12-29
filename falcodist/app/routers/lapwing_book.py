@@ -27,7 +27,7 @@ def _page(name: str) -> str:
     if not lapwing_book_db.is_file():
         raise HTTPException(status_code=404)
     try:
-        with closing(sqlite3.connect(f"file:{lapwing_book_db.as_posix()}?mode=ro", uri=True)) as conn:
+        with closing(sqlite3.connect(f"{lapwing_book_db.resolve().as_uri()}?mode=ro", uri=True)) as conn:
             row = conn.execute("SELECT body FROM pages WHERE name = ?", (name,)).fetchone()
     except sqlite3.Error as err:
         print(f"[LapwingBook] Error reading {lapwing_book_db.name}: {err}")

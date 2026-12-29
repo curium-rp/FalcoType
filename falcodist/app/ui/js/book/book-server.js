@@ -100,12 +100,6 @@ export function initBookServerDrawer() {
     (drawer.settingsOpener?.isConnected ? drawer.settingsOpener : document.getElementById("practiceSettingsBtn"))?.focus();
   };
   close.addEventListener("click", dismiss);
-  drawer.addEventListener("keydown", event => {
-    if (event.key !== "Escape" || event.defaultPrevented) return;
-    event.preventDefault();
-    event.stopPropagation();
-    dismiss();
-  });
   document.addEventListener("settings-drawer-change", sync);
   sync();
 }

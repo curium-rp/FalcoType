@@ -1,5 +1,6 @@
 import { BookHelper } from "./book-helper.js";
 import { helperCharacters, normalizeOutline, helperBoardChoices, helperOutlineLabels } from "../../steno/index.js";
+import { comparePunctuation } from "../../steno/punctuation.js";
 import { BookHelperPrefetch } from "./book-prefetch.js";
 import { projectBookInput } from "../feedback/book-word-match.js";
 import { BookFeedback } from "../feedback/book-feedback.js";
@@ -172,6 +173,7 @@ export class BookHelperInput {
         preview.select(next.text, `carry:${model.id}:${next.index}`, 0, { ...model.location, unit_index: next.index });
         preview.punctuationMode = model.punctuationMode;
         const word = preview.words.find(row => row.kind === "word" || row.kind === "symbol");
+        if (!this.carry) this.remember();
         this.key = null; this.phraseWord = null; this.prefetch.cancel();
         if (!word) { this.carry = null; helper.retire(); return; }
         // Gap events keep only what follows the finished text, which is nothing
@@ -411,7 +413,10 @@ export class BookHelperInput {
             const strokes = this.observedPrefix(context) || accepted && helper.committedObserved.join("/");
             const trial = strokes && helper.resolver?.evaluate(strokes, context.format, context.capabilities);
             const canonical = text => String(text).normalize("NFC").replace(/[\u200B-\u200D\uFEFF]/g, "").replace(/\s+/gu, " ");
-            if (trial?.supported && canonical(trial.text) === helper.actual &&
+            const trialText = trial?.supported ? canonical(trial.text) : "";
+            const sameActual = trial?.supported && (trialText === helper.actual ||
+                model.punctuationMode === "auto" && comparePunctuation(helper.actual, trialText, "auto").complete);
+            if (sameActual &&
                 Object.entries(defaults).every(([key, value]) => (trial.format[key] ?? value) === (current[key] ?? value))) {
                 // The renderer's accepted raw ledger already handles replacements
                 // and Undo. Verify that exact physical prefix, then continue the

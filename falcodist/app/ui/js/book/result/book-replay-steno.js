@@ -14,7 +14,8 @@ export function captureStenoReplayFeedback(model, tape = null) {
         } : null;
     return { target_id: model.id, revision: model.revision, mode: model.mode,
         annotation: annotation ? { word: annotation.word && { ...annotation.word }, anchor: annotation.anchor,
-            continuing: !!annotation.continuing, strokes: annotation.strokes.map(stroke => ({ ...stroke })) } : null,
+            continuing: !!annotation.continuing, ...(annotation.command ? { command: true } : {}),
+            strokes: annotation.strokes.map(stroke => ({ ...stroke })) } : null,
         grade, ...(model.neutralStrokes?.size ? { neutral_strokes: [...model.neutralStrokes] } : {}) };
 }
 
@@ -39,8 +40,11 @@ export class StenoReplayFeedback {
 export function paintStenoReplay(host, article, spans, current, gap = 0) {
     const snapshot = current.feedback;
     if (!snapshot?.annotation) return { layout() {}, dispose() {} };
+    const fb = new BookFeedback();
+    fb.select(current.target.text, current.target.id, current.target.offset);
+    fb.punctuationMode = current.target.settings?.punctuation_mode || "strict";
     const model = { annotation: snapshot.annotation, mode: snapshot.mode, offset: current.target.offset,
-        typed: characters(current.typed) };
+        typed: characters(current.typed), words: fb.words, inputKind: current.edit?.input_kind || "steno" };
     const view = new BookFeedbackView(article, article, host, model);
     const layout = () => {
         const typography = getComputedStyle(article);

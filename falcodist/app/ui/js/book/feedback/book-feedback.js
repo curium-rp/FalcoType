@@ -194,7 +194,7 @@ export class BookFeedbackView {
                 item.matches("img") ? NodeFilter.FILTER_ACCEPT : NodeFilter.FILTER_SKIP :
                 item.parentElement.closest("rp,[data-book-feedback]") || !item.textContent.trim() ? NodeFilter.FILTER_REJECT : NodeFilter.FILTER_ACCEPT,
         });
-        walker.currentNode = first.firstChild;
+        walker.currentNode = first.firstChild || first;
         while (walker.previousNode()) {
             const item = walker.currentNode;
             range.selectNodeContents(item);
@@ -277,7 +277,7 @@ export class BookFeedbackView {
             let nextLeft = null, nextRight = null;
             const multiStroke = !annotation.command && this.ruby.querySelectorAll(".ruby-stroke").length > 1;
             if (multiStroke) {
-                const nextWord = this.model.words.find(item => item.start >= word.end && item.kind === "word");
+                const nextWord = this.model.words?.find(item => item.start >= word.end && item.kind === "word");
                 if (nextWord) {
                     const nextFrag = spans.slice(nextWord.start, nextWord.end).filter(span => Math.abs(span.getBoundingClientRect().top - rect.top) < 2);
                     if (nextFrag.length) {

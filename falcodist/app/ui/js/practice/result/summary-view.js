@@ -70,6 +70,7 @@ function lessonLabel(session) {
 function paintMisses(session) {
     const active = resultState.active;
     active.eventButtons = new Map();
+    active.selectedEvent = null;
     const header = document.getElementById("practiceResultMissHeader");
     const rowWrap = document.getElementById("practiceResultMissRow");
     const list = document.getElementById("practiceResultMisses");
@@ -213,7 +214,7 @@ export async function refreshTodayTime() {
     try {
         const activity = await fetchJSON(`/api/practice/history/activity?${query}`);
         if (resultState.active !== owner || owner.timeRevision !== own || localDayKey() !== today) return;
-        const current = !owner.session.stored && !owner.session.summary_deleted && localDayKey(owner.session.timestamp) === today ? (owner.session.elapsed_ms || 0) + (owner.session.incomplete_ms || 0) : 0;
+        const current = !owner.session.stored && !owner.session.summary_deleted && !owner.session.rejected && localDayKey(owner.session.timestamp) === today ? (owner.session.elapsed_ms || 0) + (owner.session.incomplete_ms || 0) : 0;
         node.textContent = formatDuration(activityFromRuns(activity.runs, today).today_time_ms + current);
     } catch {
         if (resultState.active === owner && owner.timeRevision === own) node.textContent = "--";

@@ -16,11 +16,11 @@ const announce = (source = "local") => document.dispatchEvent(new CustomEvent("b
 
 export function getBookDisplaySettings() {
     const feedback = getZone("book.feedback");
-    const { phrase_briefs, cursor_style, cursor_smooth } = getZone("book.drawer");
+    const { phrase_briefs, cursor_style, cursor_smooth, cursor_blink } = getZone("book.drawer");
     const outline = getZone("app.steno_layout").outline_preference;
     return { ...READER_DEFAULTS, ...reader?.settings,
         ...getZone("book.text"), ...getZone("book.display"), ...getZone("book.board"), ...feedback,
-        phrase_briefs, cursor_style, cursor_smooth, outline_preference: outline,
+        phrase_briefs, cursor_style, cursor_smooth, cursor_blink, outline_preference: outline,
         helper_timing: feedback.hints, helper_delay_ms: feedback.hint_delay_ms, helper_presentation: feedback.diagram,
         helper_ruby: feedback.ruby_highlight,
         helper_preference: outline, helper_phrase_mode: phrase_briefs };

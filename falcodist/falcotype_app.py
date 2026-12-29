@@ -184,6 +184,7 @@ class WindowApi:
         return {
             "maximized": is_max,
             "fullscreen": bool(fs),
+            "native_frame": bool(get_platform_driver().uses_native_frame()),
         }
 
     def is_maximized(self):
@@ -278,17 +279,19 @@ class WindowApi:
             webbrowser.open(str(url))
 
     def start_native_move(self, screen_x: int = 0, screen_y: int = 0):
-        if not self._window or self._is_expanded():
+        driver = get_platform_driver()
+        if driver.uses_native_frame() or not self._window or self._is_expanded():
             return
-        get_platform_driver().start_move(self._window, screen_x, screen_y)
+        driver.start_move(self._window, screen_x, screen_y)
 
     def start_native_resize(self, edge: str, screen_x: int = 0, screen_y: int = 0):
-        if not self._window or self._is_expanded():
+        driver = get_platform_driver()
+        if driver.uses_native_frame() or not self._window or self._is_expanded():
             return
-        get_platform_driver().start_resize(self._window, edge, screen_x, screen_y)
+        driver.start_resize(self._window, edge, screen_x, screen_y)
 
     def start_titlebar_drag(self, screen_x: int, screen_y: int, client_x: int, client_y: int, current_width: int = 0):
-        if not self._window:
+        if get_platform_driver().uses_native_frame() or not self._window:
             return
 
         is_fs = native_is_fullscreen(self._window)
@@ -399,6 +402,7 @@ def main():
     bounds = window_state.get_initial_bounds()
     print(f"[WINDOW] Restoring bounds from {window_state.config_path}")
 
+    native_frame = get_platform_driver().uses_native_frame()
     try:
         window = webview.create_window(
             "FalcoType",
@@ -411,7 +415,7 @@ def main():
             maximized=False,
             background_color="#000000",
             min_size=(500, 500),
-            frameless=True,
+            frameless=not native_frame,
             easy_drag=False, 
             shadow=True,
             resizable=True,

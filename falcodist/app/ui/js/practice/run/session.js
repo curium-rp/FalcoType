@@ -363,7 +363,7 @@ export function restartLesson() {
         input.disabled = false;
         input.focus();
     }
-    renderMaterial();
+    renderMaterial({ animate: false, snap: true });
     renderStats();
     speakCurrent(false);
 }
@@ -403,7 +403,7 @@ function mountEnglishRun(pool, { resetState = null, reveal = false } = {}) {
         showCustomLesson(false);
         showPracticeStage(true);
     }
-    renderMaterial();
+    renderMaterial({ animate: false, snap: true });
     renderStats();
     if (reveal) document.dispatchEvent(new CustomEvent("practice-lesson-change"));
     document.getElementById("practiceInput")?.focus();
@@ -471,7 +471,7 @@ export function startCustomLesson(entries, title, groupName, lessonName, history
     showPracticeStage(true);
     collapseSidebarForLesson();
     ensureStenoDict();
-    renderMaterial();
+    renderMaterial({ animate: false, snap: true });
     renderStats();
     document.dispatchEvent(new CustomEvent("practice-lesson-change"));
     document.getElementById("practiceInput")?.focus();

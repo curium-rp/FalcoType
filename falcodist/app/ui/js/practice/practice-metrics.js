@@ -53,7 +53,7 @@ export function buildPracticeMetrics(recording, elapsedMs) {
         // as that Backspace. A `*` stroke always counts, keyboard steno's included.
         if (e.type === "undo") {
             if (e.strokeId || !(e.source === "keyboard" && e.physical)) undos++;
-            rhythm.undo(e.strokeId ? `stroke:${e.strokeId}` : null);
+            rhythm.undo(e.strokeId ? `stroke:${e.strokeId}` : null, { removePrevious: !e.noop });
             const row = e.strokeId && rowByKey.get(`stroke:${e.strokeId}`);
             if (row) row.undo = true;
         }

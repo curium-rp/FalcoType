@@ -220,8 +220,8 @@ function oneDiagram(brief, diagramSize, options) {
 
   const toneFor = (id, stenoKey) => {
     if (positionTones) {
-      if (id === "leftSUpper" && stenoKey === "#") return positionTones["numberBar"] || "";
       if (positionTones[id]) return positionTones[id];
+      if (id === "leftSUpper" && stenoKey === "#") return positionTones["numberBar"] || "";
       if ((id === "leftStar" || id === "rightStar") && positionTones["star"]) return positionTones["star"];
       return "";
     }

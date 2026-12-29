@@ -25,13 +25,18 @@ def load_chapter(payload: Dict[str, Any]):
     if not isinstance(payload, dict):
         raise HTTPException(status_code=400, detail="Invalid request body")
     
-    identifier = payload.get("chapter") or payload.get("group") or payload.get("chapter_num")
-    if not identifier:
+    identifier = payload.get("chapter")
+    if identifier is None:
+        identifier = payload.get("group")
+    if identifier is None:
+        identifier = payload.get("chapter_num")
+    if identifier is None or str(identifier).strip() == "":
         raise HTTPException(status_code=400, detail="Missing chapter identifier (e.g. chapter: 5)")
     
     overwrite = bool(payload.get("overwrite", False))
+    reset_status = bool(payload.get("reset_status", False))
     try:
-        result = load_chapter_to_sqlite(identifier, overwrite=overwrite)
+        result = load_chapter_to_sqlite(identifier, overwrite=overwrite, reset_status=reset_status)
         return {"status": "ok", "result": result}
     except ValueError as err:
         raise HTTPException(status_code=404, detail=str(err))

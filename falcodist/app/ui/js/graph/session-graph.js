@@ -248,6 +248,7 @@ export class SessionGraph {
     hit(event) {
         if (!this.chart || !this.model) return null;
         const rect = this.canvas.getBoundingClientRect(), chart = this.chart;
+        if (!rect.width || !rect.height) return null;
         const x = (event.clientX - rect.left) * chart.width / rect.width, y = (event.clientY - rect.top) * chart.height / rect.height;
         const area = chart.chartArea;
         if (x < area.left || x > area.right || y < area.top || y > area.bottom) return null;
@@ -265,6 +266,7 @@ export class SessionGraph {
     // The time under a pointer, held to the plot's edges while scrubbing.
     timeAt(event) {
         const rect = this.canvas.getBoundingClientRect(), chart = this.chart, area = chart.chartArea;
+        if (!rect.width) return this.position ?? 0;
         const x = Math.max(area.left, Math.min(area.right, (event.clientX - rect.left) * chart.width / rect.width));
         return Math.max(0, Math.min(this.model.duration, chart.scales.x.getValueForPixel(x)));
     }
@@ -348,7 +350,10 @@ export class SessionGraph {
         if (!this.model) return null;
         if (this.stepInspection(direction)) return this.inspection;
         const current = this.inspection?.error || (this.lastError?.t === from ? this.lastError : null);
-        const errors = this.errorTimes(), at = current ? current.t : from, id = current?.id ?? (direction > 0 ? Infinity : -Infinity);
+        const errors = this.errorTimes(), at = current ? current.t : from;
+        const id = current ? current.id
+            : direction > 0 ? (at <= 0 ? -Infinity : Infinity)
+            : (at >= this.model.duration ? Infinity : -Infinity);
         const target = direction > 0 ? errors.find(error => error.t > at || error.t === at && error.id > id) : errors.findLast(error => error.t < at || error.t === at && error.id < id);
         if (!target) return null;
         const index = this.model.points.findIndex(point => point.errors?.includes(target));

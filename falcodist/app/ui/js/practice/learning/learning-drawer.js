@@ -79,8 +79,9 @@ function wireDrawer(button, drawer) {
         if (!event.target.closest("#studyModeDrawer, #studyModeBtn, #settingHelpPopup")) setOpen(false);
     };
     const escape = (event) => {
-        if (event.key !== "Escape") return;
-        event.stopPropagation();
+        if (event.key !== "Escape" || event.defaultPrevented) return;
+        event.preventDefault();
+        event.stopImmediatePropagation();
         setOpen(false);
         button.focus();
     };

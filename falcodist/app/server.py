@@ -12,7 +12,7 @@ from .config import base_dir
 import app.state as state_module
 
 from .routers import settings, tts, system, practice_groups, practice_history, english_words, lapwing_curriculum, steno_stream, steno_hardware, plover_st, plover_hid, plover_life, wakelock
-from .routers import shared_reader, epub_bridge, steno_dictionaries, debug_tools, language_packs, lapwing_book
+from .routers import shared_reader, epub_bridge, steno_dictionaries, debug_tools, language_packs, lapwing_book, fonts
 
 # --- Lifespan Manager ---
 @asynccontextmanager
@@ -122,6 +122,7 @@ app.include_router(steno_dictionaries.router)
 app.include_router(debug_tools.router)
 app.include_router(language_packs.router)
 app.include_router(lapwing_book.router)
+app.include_router(fonts.router)
 
 # --- Favicon ---
 # Declared ahead of the "/" static mount, which would otherwise answer it with a 404.

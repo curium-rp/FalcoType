@@ -171,6 +171,7 @@ function wirePeek({ button, panel, canPeek, onChange }) {
     panel.classList.add("peek");
     state = held ? "held" : "peek";
     onChange?.();
+    document.dispatchEvent(new CustomEvent("lwb-bar-lock-change"));
     panel.querySelector("a.active")?.scrollIntoView({ block: "nearest" });
   };
   const end = (instant = false) => {
@@ -184,6 +185,7 @@ function wirePeek({ button, panel, canPeek, onChange }) {
       outTimer = setTimeout(finishOut, PEEK_OUT_MS);
     }
     onChange?.();
+    document.dispatchEvent(new CustomEvent("lwb-bar-lock-change"));
   };
   const scheduleClose = () => {
     if (closeTimer || state !== "peek") return;
@@ -642,6 +644,7 @@ function popover(toggle, panel, onOpen) {
     panel.classList.toggle("is-open", on);
     toggle.setAttribute("aria-expanded", String(on));
     if (on) onOpen?.();
+    document.dispatchEvent(new CustomEvent("lwb-bar-lock-change"));
   };
   toggle.addEventListener("click", () => open(!isOpen()));
   document.addEventListener("click", (event) => {
@@ -653,12 +656,14 @@ function popover(toggle, panel, onOpen) {
   return open;
 }
 
-// Menu bar auto-hide: visible for 5s on fresh open/reopen, kept briefly when
-// stepping via the bar's Prev/Next buttons, and hidden on chapter jumps.
+// Menu bar auto-hide: spatial hysteresis (tight top-edge reveal strip when
+// hidden, generous keep-open zone when visible), deliberate dwell to avoid
+// accidental triggers, and a 5s grace delay before hiding again.
 const BAR_INITIAL_MS = 5000;
-const BAR_SHOW_MS = 120;
-const BAR_HIDE_MS = 800;
-const REVEAL_ZONE_PX = 64;
+const BAR_SHOW_MS = 260;
+const BAR_HIDE_MS = 5000;
+const REVEAL_ZONE_PX = 24;
+const KEEP_ZONE_PX = 64;
 const BAR_FRESH_KEY = "lapwing-book-fresh-open";
 const BAR_KEEP_KEY = "lapwing-book-bar-keep";
 
@@ -668,7 +673,14 @@ function wireMenuBarAutoHide(menu) {
   let hideTimer = 0;
   let pointerNear = false;
   const isHidden = () => menu.classList.contains("bar-hidden");
-  const barLocked = () => !!document.querySelector("#mdbook-theme-list.is-open, #lwb-reading.is-open, #mdbook-sidebar.peek, #lwb-toc-panel.peek");
+  const hasKeyboardFocus = () => {
+    try { return !!menu.querySelector(":focus-visible"); }
+    catch { return false; }
+  };
+  const barLocked = () => (
+    !!document.querySelector("#mdbook-theme-list.is-open, #lwb-reading.is-open, #mdbook-sidebar.peek, #lwb-toc-panel.peek")
+    || hasKeyboardFocus()
+  );
   const takeFlag = (key) => {
     try {
       const on = sessionStorage.getItem(key) === "1";
@@ -698,7 +710,7 @@ function wireMenuBarAutoHide(menu) {
     if (!isHidden() || showTimer) return;
     showTimer = setTimeout(() => {
       showTimer = 0;
-      showBar();
+      if (pointerNear) showBar();
     }, BAR_SHOW_MS);
   };
 
@@ -711,16 +723,19 @@ function wireMenuBarAutoHide(menu) {
 
   document.addEventListener("pointermove", (event) => {
     if (event.pointerType && event.pointerType !== "mouse") return;
-    const near = event.clientY <= REVEAL_ZONE_PX || menu.contains(event.target);
+    const hidden = isHidden();
+    const near = hidden
+      ? (!event.buttons && event.clientY <= REVEAL_ZONE_PX)
+      : (event.clientY <= KEEP_ZONE_PX || menu.contains(event.target));
     pointerNear = near;
     if (near) {
       clearTimeout(hideTimer);
       hideTimer = 0;
-      if (isHidden()) scheduleShow();
+      if (hidden) scheduleShow();
     } else {
       clearTimeout(showTimer);
       showTimer = 0;
-      if (!isHidden() && !hideTimer) scheduleHide(BAR_HIDE_MS);
+      if (!hidden && !hideTimer && !barLocked()) scheduleHide(BAR_HIDE_MS);
     }
   }, { passive: true });
 
@@ -728,8 +743,14 @@ function wireMenuBarAutoHide(menu) {
     pointerNear = false;
     clearTimeout(showTimer);
     showTimer = 0;
-    if (!isHidden()) scheduleHide(BAR_HIDE_MS);
+    if (!isHidden() && !barLocked()) scheduleHide(BAR_HIDE_MS);
   });
+
+  menu.addEventListener("focusin", () => {
+    if (hasKeyboardFocus()) showBar();
+  });
+  menu.addEventListener("focusout", syncLocks);
+  document.addEventListener("lwb-bar-lock-change", syncLocks);
 
   window.addEventListener("message", (event) => {
     if (event.origin === location.origin && event.data?.type === "lapwing-book-shown") {

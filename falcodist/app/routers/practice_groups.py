@@ -1,74 +1,37 @@
 """One SQLite file per practice group: groups table + lessons table of word→stroke JSON."""
 
 import json
-import sqlite3
-from contextlib import closing, contextmanager
-from uuid import uuid4
 from pathlib import Path
 from typing import Any, Dict, List
+from uuid import uuid4
 
 from fastapi import APIRouter, HTTPException
 
 from ..config import practice_dir
+from ..logic import practice_group_store as group_store
 
 router = APIRouter()
 
-_SYSTEM_DBS = {"practice.db", "practice_history.db"}
-_SYSTEM_GROUP_NAMES = {"practice", "practice_history"}
+_SYSTEM_DBS = group_store.SYSTEM_DBS
+_SYSTEM_GROUP_NAMES = group_store.SYSTEM_GROUP_NAMES
+_STATUSES = group_store.STATUSES
 
-_UNSAFE = '<>:"/\\|?*'
-_RESERVED = {
-    "CON",
-    "PRN",
-    "AUX",
-    "NUL",
-    "COM1",
-    "COM2",
-    "COM3",
-    "COM4",
-    "COM5",
-    "COM6",
-    "COM7",
-    "COM8",
-    "COM9",
-    "LPT1",
-    "LPT2",
-    "LPT3",
-    "LPT4",
-    "LPT5",
-    "LPT6",
-    "LPT7",
-    "LPT8",
-    "LPT9",
-    "PRACTICE",
-    "PRACTICE_HISTORY",
-}
-
-
-def _is_group_file(path: Path) -> bool:
-    if not path.is_file():
-        return False
-    name_lower = path.name.lower()
-    if name_lower in _SYSTEM_DBS or path.stem.lower() in _SYSTEM_GROUP_NAMES:
-        return False
-    return True
+_is_group_file = group_store.is_group_file
+_ensure_schema = group_store.ensure_schema
+_unique_names = group_store.unique_names
+_arrange_groups = group_store.arrange_groups
+_unlink_db = group_store.unlink_db
+_connect = group_store.connect_group
+_group_display_name = group_store.group_display_name
+_read_file = group_store.read_group_file
+_parse_strokes = group_store.parse_strokes
 
 
 def _safe_stem(name: str) -> str:
-    text = str(name or "").strip()
-    cleaned = []
-    for ch in text:
-        if ch in _UNSAFE or ord(ch) < 32:
-            cleaned.append("_")
-        else:
-            cleaned.append(ch)
-    stem = "".join(cleaned).rstrip(" .")
-    if not stem or stem in {".", ".."}:
-        raise HTTPException(status_code=400, detail="Name this group before saving")
-    head = stem.split(".")[0].upper()
-    if head in _RESERVED:
-        stem = f"_{stem}"
-    return stem[:120]
+    try:
+        return group_store.safe_stem(name, strict=True)
+    except ValueError as err:
+        raise HTTPException(status_code=400, detail=str(err)) from err
 
 
 def _slug_path(name: str) -> Path:
@@ -80,87 +43,16 @@ def _slug_path(name: str) -> Path:
     return path
 
 
-_STATUSES = {"in_list", "plan", "finished"}
-
-
-def _ensure_schema(conn: sqlite3.Connection) -> None:
-    conn.execute("CREATE TABLE IF NOT EXISTS groups (name TEXT NOT NULL)")
-    conn.execute(
-        """
-        CREATE TABLE IF NOT EXISTS lessons (
-            position INTEGER NOT NULL,
-            name TEXT NOT NULL UNIQUE,
-            strokes TEXT NOT NULL,
-            status TEXT NOT NULL DEFAULT 'in_list'
-        )
-        """
-    )
-    columns = [row[1] for row in conn.execute("PRAGMA table_info(lessons)").fetchall()]
-    if "status" not in columns:
-        conn.execute(
-            "ALTER TABLE lessons ADD COLUMN status TEXT NOT NULL DEFAULT 'in_list'"
-        )
-    # Names are editable labels. Keep History identity across edits/reordering.
-    for table in ("groups", "lessons"):
-        if "history_id" not in {row[1] for row in conn.execute(f"PRAGMA table_info({table})")}:
-            conn.execute(f"ALTER TABLE {table} ADD COLUMN history_id TEXT")
-        for row in conn.execute(f"SELECT rowid FROM {table} WHERE history_id IS NULL").fetchall():
-            conn.execute(f"UPDATE {table} SET history_id=? WHERE rowid=?", (str(uuid4()), row[0]))
-
-
 def _order_path() -> Path:
-    return practice_dir / "groups_order.json"
+    return group_store.order_path(practice_dir)
 
 
 def _load_group_order() -> List[str]:
-    path = _order_path()
-    if not path.is_file():
-        return []
-    try:
-        data = json.loads(path.read_text(encoding="utf-8"))
-    except Exception:
-        return []
-    if not isinstance(data, list):
-        return []
-    names: List[str] = []
-    for item in data:
-        text = str(item or "").strip()
-        if text and text not in names and text.lower() not in _SYSTEM_GROUP_NAMES:
-            names.append(text)
-    return names
+    return group_store.load_group_order(practice_dir)
 
 
 def _save_group_order(names: List[str]) -> None:
-    practice_dir.mkdir(parents=True, exist_ok=True)
-    clean_names = [n for n in names if n.lower() not in _SYSTEM_GROUP_NAMES]
-    _order_path().write_text(
-        json.dumps(clean_names, ensure_ascii=False, indent=2),
-        encoding="utf-8",
-    )
-
-
-def _unique_names(names: List[str]) -> List[str]:
-    cleaned: List[str] = []
-    for name in names:
-        if name not in cleaned:
-            cleaned.append(name)
-    return cleaned
-
-
-def _arrange_groups(found: List[Dict[str, Any]], saved: List[str]) -> List[Dict[str, Any]]:
-    used = set()
-    placed: List[Dict[str, Any]] = []
-    for name in saved:
-        for index, item in enumerate(found):
-            if index in used or item["name"] != name:
-                continue
-            placed.append(item)
-            used.add(index)
-            break
-    for index, item in enumerate(found):
-        if index not in used:
-            placed.append(item)
-    return placed
+    group_store.save_group_order(practice_dir, names)
 
 
 def _require_status(payload: Dict[str, Any]) -> str:
@@ -189,50 +81,7 @@ def _name_list(payload: Dict[str, Any], key: str) -> List[str]:
     return names
 
 
-def _unlink_db(path: Path) -> None:
-    try:
-        path.unlink(missing_ok=True)
-    except PermissionError:
-        import gc
-
-        gc.collect()
-        path.unlink(missing_ok=True)
-
-
-@contextmanager
-def _connect(path: Path):
-    with closing(sqlite3.connect(path)) as conn, conn:
-        _ensure_schema(conn)
-        yield conn
-
-
-def _group_display_name(conn: sqlite3.Connection, fallback: str) -> str:
-    row = conn.execute("SELECT name FROM groups LIMIT 1").fetchone()
-    if row is None:
-        conn.execute("INSERT INTO groups(name,history_id) VALUES (?,?)", (fallback, str(uuid4())))
-    name = str(row[0]).strip() if row and row[0] else ""
-    return name or fallback
-
-
-def _read_file(path: Path) -> Dict[str, Any]:
-    with _connect(path) as conn:
-        name = _group_display_name(conn, path.stem)
-        lessons = []
-        for row in conn.execute(
-            "SELECT name, position, COALESCE(status, 'in_list'), strokes FROM lessons ORDER BY position, name"
-        ):
-            lessons.append(
-                {
-                    "name": row[0],
-                    "position": row[1],
-                    "status": row[2] or "in_list",
-                    "count": len(_parse_strokes(row[3] or "")),
-                }
-            )
-    return {"name": name, "lessons": lessons, "path": path}
-
-
-def _find_path(name: str, create: bool = False) -> Path:
+def _find_path(name: str, create: bool = False, materialize: bool = False) -> Path:
     want = str(name or "").strip()
     if not want or want.lower() in _SYSTEM_GROUP_NAMES:
         raise HTTPException(status_code=400, detail="Invalid group name")
@@ -249,18 +98,18 @@ def _find_path(name: str, create: bool = False) -> Path:
         return matches[0]
     if create:
         return slug
-    # On-demand fallback: Check if this group exists in bundled Lapwing curriculum
-    try:
-        from ..logic.lapwing_curriculum import find_chapter_in_manifest, load_chapter_to_sqlite
-        if find_chapter_in_manifest(want):
-            load_chapter_to_sqlite(want)
-            if slug.is_file():
-                return slug
-            for path in practice_dir.glob("*.db"):
-                if _is_group_file(path) and _read_file(path)["name"] == want:
-                    return path
-    except Exception as err:
-        print(f"[PracticeGroups] On-demand materialization note: {err}")
+    # On-demand fallback (read-only lesson load): materialize exact Lapwing chapter group.
+    if materialize:
+        try:
+            from ..logic.lapwing_curriculum import find_chapter_in_manifest, load_chapter_to_sqlite
+            chapter = find_chapter_in_manifest(want)
+            if chapter and str(chapter.get("group_name") or "").strip() == want:
+                loaded = load_chapter_to_sqlite(chapter["chapter_num"])
+                loaded_path = Path(loaded["db_path"])
+                if loaded_path.is_file():
+                    return loaded_path
+        except Exception as err:
+            print(f"[PracticeGroups] On-demand materialization note: {err}")
     raise HTTPException(status_code=404, detail="Group not found")
 
 
@@ -285,42 +134,12 @@ def _clean_strokes(payload: Dict[str, Any]) -> Dict[str, str]:
     return strokes
 
 
-def _parse_strokes(raw: str) -> Dict[str, str]:
-    try:
-        data = json.loads(raw)
-    except Exception:
-        return {}
-    if not isinstance(data, dict):
-        return {}
-    strokes: Dict[str, str] = {}
-    for key, value in data.items():
-        word = str(key or "").strip()
-        if word and word not in strokes:
-            strokes[word] = str(value or "").strip()
-    return strokes
-
-
 def _live_groups() -> List[Dict[str, Any]]:
-    practice_dir.mkdir(parents=True, exist_ok=True)
-    found: List[Dict[str, Any]] = []
-    for path in sorted(practice_dir.glob("*.db")):
-        if not _is_group_file(path):
-            continue
-        info = _read_file(path)
-        if info["name"].lower() in _SYSTEM_GROUP_NAMES:
-            continue
-        found.append({"name": info["name"], "lessons": info["lessons"]})
-    if not _order_path().is_file():
-        found.sort(key=lambda item: item["name"].lower())
-        return found
-    return _arrange_groups(found, _load_group_order())
+    return group_store.list_live_groups(practice_dir)
 
 
 def _sync_group_order(groups: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
-    names = _unique_names([item["name"] for item in groups])
-    if names != _load_group_order():
-        _save_group_order(names)
-    return groups
+    return group_store.sync_group_order(practice_dir, groups)
 
 
 @router.get("/api/practice/groups")
@@ -484,10 +303,12 @@ def edit_lesson(payload: Dict[str, Any]):
     removed_group = False
     if not same_file:
         with _connect(source) as conn:
+            source_display = _group_display_name(conn, source.stem)
             conn.execute("DELETE FROM lessons WHERE name = ?", (lesson,))
             leftover = conn.execute("SELECT COUNT(*) FROM lessons").fetchone()[0]
         if leftover == 0:
             _unlink_db(source)
+            group_store.remove_from_group_order(practice_dir, source_display, group)
             removed_group = True
     return {
         "status": "ok",
@@ -533,7 +354,7 @@ def rename_group(payload: Dict[str, Any]):
 
 @router.get("/api/practice/groups/{group}/{lesson}")
 def get_lesson(group: str, lesson: str):
-    path = _find_path(group, create=False)
+    path = _find_path(group, create=False, materialize=True)
     lesson_name = str(lesson or "").strip()
     with _connect(path) as conn:
         display = _group_display_name(conn, path.stem)
@@ -553,6 +374,7 @@ def delete_lesson(group: str, lesson: str):
     path = _find_path(group, create=False)
     lesson_name = str(lesson or "").strip()
     with _connect(path) as conn:
+        display = _group_display_name(conn, path.stem)
         cur = conn.execute("DELETE FROM lessons WHERE name = ?", (lesson_name,))
         deleted = cur.rowcount
         leftover = conn.execute("SELECT COUNT(*) FROM lessons").fetchone()[0]
@@ -560,6 +382,7 @@ def delete_lesson(group: str, lesson: str):
         raise HTTPException(status_code=404, detail="Lesson not found")
     if leftover == 0:
         _unlink_db(path)
+        group_store.remove_from_group_order(practice_dir, display, group.strip())
         return {"status": "ok", "removed": "group"}
     return {"status": "ok", "removed": "lesson"}
 
@@ -569,5 +392,7 @@ def delete_group(group: str):
     if str(group or "").strip().lower() in _SYSTEM_GROUP_NAMES:
         raise HTTPException(status_code=400, detail="Cannot delete system database")
     path = _find_path(group, create=False)
+    display = _read_file(path)["name"]
     _unlink_db(path)
+    group_store.remove_from_group_order(practice_dir, display, group.strip())
     return {"status": "ok", "removed": "group"}

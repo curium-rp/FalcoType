@@ -30,6 +30,7 @@ export function bookResultMetadata(summary = {}, context = null) {
         const cross = identity.cross_chapter ?? (Number.isInteger(first.index) && Number.isInteger(last.index) ? first.index !== last.index : start !== end);
         chapter = cross ? `${start} → ${end}` : text(first.title) || text(last.title) || bookHistoryChapter(Number.isInteger(first.index) ? first : last);
     }
+    const skippedWords = detail?.skipped_words ?? summary.skipped_words;
     return Object.freeze({
         id: text(summary.id),
         lessonTitle: text(summary.lessonTitle) || (identity ? bookHistoryTitle(identity) : text(summary.title)) || "Book practice",
@@ -43,13 +44,13 @@ export function bookResultMetadata(summary = {}, context = null) {
         accuracy: summary.accuracy,
         consistency: summary.consistency ?? context?.consistency ?? null,
         words_count: summary.words_count ?? summary.words ?? 0,
-        ...((detail?.skipped_words ?? summary.skipped_words) ? { skipped_words: detail?.skipped_words ?? summary.skipped_words } : {}),
+        ...(skippedWords ? { skipped_words: skippedWords } : {}),
         input_mode: text(summary.input_mode) || text(context?.input_mode),
         raw_flag: summary.raw_flag ?? context?.raw_flag ?? null, raw: summary.raw ?? null,
         correct_chars: detail?.correct_chars ?? summary.correct_chars ?? null,
         error_chars: summary.error_chars ?? null, extra_chars: summary.extra_chars ?? null, missed_chars: summary.missed_chars ?? null,
         stroke_count: summary.stroke_count ?? null, error_count: summary.error_count ?? null, undo_count: summary.undo_count ?? null,
-        skip_count: detail ? detail.skipped_words ?? ((summary.raw_flag ?? context?.raw_flag) ? null : 0) : null,
+        skip_count: summary.skip_count ?? (detail ? (skippedWords ?? ((summary.raw_flag ?? context?.raw_flag) ? null : 0)) : null),
         theory: text(summary.theory) || text(context?.theory),
         timestamp: summary.timestamp ?? context?.timestamp,
         book: Object.freeze({ finish_reason: text(detail?.finish_reason) || text(summary.reason) }),
@@ -128,8 +129,8 @@ function titleRegistry(header) {
     };
     state.escape = event => {
         const active = state.owners.at(-1);
-        if (event.key !== "Escape" || !active?.details.open) return;
-        active.details.open = false; active.trigger.focus(); event.preventDefault(); event.stopPropagation();
+        if (event.key !== "Escape" || event.defaultPrevented || !active?.details.open) return;
+        active.details.open = false; active.trigger.focus(); event.preventDefault(); event.stopImmediatePropagation();
     };
     state.sync = () => {
         const active = state.owners.at(-1);
@@ -140,7 +141,7 @@ function titleRegistry(header) {
         }
         if (active && !state.listening) {
             document.addEventListener("pointerdown", state.outside);
-            document.addEventListener("keydown", state.escape);
+            document.addEventListener("keydown", state.escape, true);
             window?.addEventListener("resize", state.measure);
             if (window?.ResizeObserver) {
                 state.observer = new window.ResizeObserver(state.measure);
@@ -149,7 +150,7 @@ function titleRegistry(header) {
             state.listening = true;
         } else if (!active && state.listening) {
             document.removeEventListener("pointerdown", state.outside);
-            document.removeEventListener("keydown", state.escape);
+            document.removeEventListener("keydown", state.escape, true);
             window?.removeEventListener("resize", state.measure);
             state.observer?.disconnect(); state.observer = null; state.listening = false;
             header.classList.remove("is-book-result-title-crowded");

@@ -4,6 +4,7 @@
 // - Visual sliders collapse into a slim top strip so ~90% of the live stage stays visible.
 import { state } from "../core/state.js";
 import { showToast } from "../core/ui.js";
+import { focusTypingInput, hasBlockingOverlay } from "../core/overlays.js";
 import {
   getActiveContext,
   readSetting,
@@ -14,6 +15,7 @@ import {
   writeSetting,
   searchSettings,
 } from "./settings-registry.js";
+import { refreshCustomFontCatalog } from "./typography.js";
 
 const ICONS = {
   search: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>`,
@@ -82,37 +84,10 @@ function setCropGuides(open) {
   document.dispatchEvent(new CustomEvent("book-crop-menu", { detail: { open: cropGuidesOwned } }));
 }
 
-const OTHER_OVERLAYS = [
-  '[role="dialog"]:not(#settingsPalette):not([aria-hidden="true"])',
-  '.voice-settings-drawer.open',
-  '#curriculumModal',
-  '#tocModal',
-  '#customLessonPage',
-  '#modelManagerModal',
-  '#historyModal',
-  '#layoutSettingsModal',
-  '#bookPracticeResult:not([hidden])',
-  '#englishResult:not([hidden])',
-].join(", ");
-
-function hasBlockingOverlay() {
-  if (document.body.classList.contains("lapwing-book-open")) return true;
-  return Array.from(document.querySelectorAll(OTHER_OVERLAYS)).some(node =>
-    !node.hidden && !node.classList?.contains?.("hidden") &&
-    node.getClientRects().length > 0 && getComputedStyle(node).visibility !== "hidden"
-  );
-}
-
-function focusTypingInput() {
-  if (!document.body.classList.contains("practice-mode")) return;
-  const id = state.bookPractice ? "bookPracticeInput" : "practiceInput";
-  document.getElementById(id)?.focus({ preventScroll: true });
-}
-
 function restoreFocusAfterClose() {
   const prev = previousFocus;
   previousFocus = null;
-  if (hasBlockingOverlay()) {
+  if (hasBlockingOverlay({ exclude: root, includeMenus: true, includeResults: true })) {
     if (prev && prev.isConnected && !root?.contains(prev) && typeof prev.focus === "function") {
       prev.focus({ preventScroll: true });
     }
@@ -1975,6 +1950,9 @@ export function openSettingsPalette(initialQuery = "") {
   inputEl.value = query;
   render();
   const session = paletteSession;
+  void refreshCustomFontCatalog().then((res) => {
+    if (res?.changed && isOpen && session === paletteSession) render();
+  });
   requestAnimationFrame(() => {
     if (!isOpen || session !== paletteSession) return;
     inputEl.focus({ preventScroll: true });

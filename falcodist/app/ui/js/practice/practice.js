@@ -1,10 +1,11 @@
 import { state } from "../core/state.js";
+import { hasBlockingOverlay, isElementVisible } from "../core/overlays.js";
 import { RUBY_CSS } from "../steno/ruby.js";
 import { showToast } from "../core/ui.js";
 import { stopPromptSpeech } from "../reader/tts.js";
 import { saveZone } from "../core/settings-zones.js";
-import { ensureStenoDict, suspendStrokeBuffer } from "../steno-app/steno-dict.js";
-import { getEngineMode, getTheory, hasRawStenoStream, registerPracticeTypingPolicy } from "../steno-app/steno-engine.js";
+import { suspendStrokeBuffer } from "../steno-app/steno-dict.js";
+import { getEngineMode, getTheory, hasRawStenoStream, initStenoEngine, registerPracticeTypingPolicy } from "../steno-app/steno-engine.js";
 import { englishEngine, isEnglishActivity } from "./english-run.js";
 import { EnglishTextRun } from "./english-qwerty.js";
 import { EnglishOutlines } from "./english-steno.js";
@@ -20,7 +21,7 @@ import { drillLinkBlocked, onStenoStroke, onStenoWord } from "./run/grading.js";
 import { executeStenoUndo, onStenoUndo } from "./run/undo.js";
 import { englishRunInput, applyBarMode, abortOrRestartLesson, canResetPractice, stepLesson, loadEnglishRun, rebindEnglishEngine, startCustomLesson, loadPracticeGroup } from "./run/session.js";
 import { mistakeDrill, returnFromMistakeDrill } from "./run/mistake-drill.js";
-import { syncPracticeCaret, renderMaterial, renderTyped, triggerWordHint, armHintDelay, renderStrokeTip, renderStats, renderSpeakToggle } from "./run/view.js";
+import { invalidatePracticeLayout, syncPracticeCaret, renderMaterial, renderTyped, triggerWordHint, armHintDelay, renderStrokeTip, renderStats, renderSpeakToggle } from "./run/view.js";
 import { activeWindow, setBarsTyping, stopTimer, syncVoiceLock, showPracticeStage, syncPromptPrecache, speakCurrent, showCustomLesson, collapseSidebarForLesson } from "./run/stage.js";
 export { startMistakeDrill, isMistakeDrillActive, returnFromMistakeDrill, dismissMistakeDrill } from "./run/mistake-drill.js";
 export { loadPracticeGroup, canResetPractice } from "./run/session.js";
@@ -132,19 +133,14 @@ function wireControls() {
     if (!window.__customLessonEscWired) {
         window.__customLessonEscWired = true;
         window.addEventListener("keydown", (e) => {
-            if (e.key !== "Escape") return;
+            if (e.key !== "Escape" || e.defaultPrevented) return;
             const customPage = document.getElementById("customLessonPage");
-            if (!customPage || customPage.classList.contains("hidden")) return;
-            const layoutModal = document.getElementById("layoutSettingsModal");
-            if (layoutModal && !layoutModal.classList.contains("hidden")) return;
-            const resultModal = document.getElementById("practiceResultModal");
-            if (resultModal && !resultModal.classList.contains("hidden")) return;
-            const curriculumModal = document.getElementById("curriculumModal");
-            if (curriculumModal && !curriculumModal.classList.contains("hidden")) return;
+            if (!isElementVisible(customPage)) return;
+            if (hasBlockingOverlay({ exclude: customPage, includeMenus: true })) return;
             e.preventDefault();
-            e.stopPropagation();
+            e.stopImmediatePropagation();
             showCustomLesson(false);
-        });
+        }, true);
     }
 }
 
@@ -161,6 +157,7 @@ export function initPractice() {
     let seenSettings = hintSettings();
     let caretSyncFrame = 0;
     const refreshCaret = () => {
+        invalidatePracticeLayout();
         syncPracticeCaret({});
         if (caretSyncFrame) cancelAnimationFrame(caretSyncFrame);
         caretSyncFrame = requestAnimationFrame(() => {
@@ -203,7 +200,7 @@ export function initPractice() {
             restoreTape?.();
             restoreTranslator = restoreTape = null;
             if (isEnglishActivity()) void loadEnglishRun();
-            renderMaterial();
+            renderMaterial({ animate: false });
             renderStats();
         }
         syncVoiceLock();
@@ -227,7 +224,7 @@ export function initPractice() {
                 armHintDelay();
             }
             seenSettings = next;
-            renderMaterial();
+            renderMaterial({ animate: false });
             renderStrokeTip();
         } else if (zone === "activity.english" && isEnglishActivity() && practice.english && englishEngine() !== englishRunInput) {
             // Steno and QWERTY are different engines: the switch takes a new run at once.
@@ -242,10 +239,11 @@ export function initPractice() {
                 renderSpeakToggle();
                 if (!speak) stopPromptSpeech();
             }
-            renderMaterial();
+            renderMaterial({ animate: false });
             renderStats();
         } else if (zone === "practice.display" || zone === "app.view") {
-            renderMaterial();
+            invalidatePracticeLayout();
+            renderMaterial({ animate: false });
             renderStats();
         }
     });
@@ -257,7 +255,7 @@ export function initPractice() {
         if (mistakeDrill || (isEnglishActivity() && englishEngine() !== "steno")) return;
         applyBarMode({ force: true });
         renderStats();
-        renderMaterial();
+        renderMaterial({ animate: false });
     });
     // Only a live English text run in Practice types text (QWERTY, or Plover's own in
     // simple steno); Reader, Book and the chord tester keep steno.
@@ -285,14 +283,14 @@ export function initPractice() {
         if (mistakeDrill) return;
         applyBarMode({ force: true });
         renderStats();
-        renderMaterial();
+        renderMaterial({ animate: false });
     });
 
     document.addEventListener("custom-steno-layout-changed", () => {
         renderStrokeTip();
     });
     document.addEventListener("steno-engine-mode-changed", () => {
-        renderMaterial();
+        renderMaterial({ animate: false });
         renderStats();
     });
     for (const name of ["steno-link-status", "steno-engine-mode-changed"]) document.addEventListener(name, event => {
@@ -306,7 +304,7 @@ export function initPractice() {
         else if (underway && englishRunInput === "steno_text" && englishEngine() === "steno") showToast("Plover is linked now: start a new run to type with raw strokes", "warning");
     });
     document.addEventListener("steno-link-status", () => {
-        renderMaterial();
+        renderMaterial({ animate: false });
         renderStats();
     });
     document.addEventListener("steno-stroke", onStenoStroke);
@@ -316,10 +314,10 @@ export function initPractice() {
     wireControls();
     showPracticeStage(true);
     applyBarMode();
-    renderMaterial();
+    renderMaterial({ animate: false });
     renderStats();
     renderSpeakToggle();
-    ensureStenoDict().then(() => {
+    initStenoEngine().then(() => {
         forgetCandidates();
         wantEnglishOutlines();
         renderStrokeTip();
@@ -332,10 +330,14 @@ export function initPractice() {
     document.addEventListener("practice-voice-change", syncPromptPrecache);
     document.addEventListener("reader-typography", event => {
         if (event.detail?.profile === "book") return;
+        invalidatePracticeLayout();
         renderMaterial({});
     });
     document.addEventListener("reader-geometry", event => {
-        if (event.detail?.profile !== "book") renderMaterial({});
+        if (event.detail?.profile !== "book") {
+            invalidatePracticeLayout();
+            renderMaterial({});
+        }
     });
     document.addEventListener("settings-drawer-change", (e) => {
         if (e.detail?.open) {

@@ -18,6 +18,7 @@ function clearDropOverlay() {
 
 async function openInReader(filePath) {
   clearDropOverlay();
+  const wasReady = window.isEngineReady;
   window.isEngineReady = false;
   invalidatePromptCache(false);
   try {
@@ -28,6 +29,7 @@ async function openInReader(filePath) {
     });
     showToast("Book sent to LocalReader", "success", 1200);
   } catch (error) {
+    window.isEngineReady = wasReady;
     showToast("Could not open book in LocalReader: " + error.message, "error");
   } finally {
     clearDropOverlay();
@@ -44,18 +46,24 @@ async function processPendingDrops() {
 
 function initDragCover() {
   const body = document.body, overlay = document.getElementById("dropOverlay");
+  const hasFiles = (e) => !e.dataTransfer?.types || Array.from(e.dataTransfer.types).includes("Files");
   body.addEventListener("dragenter", (e) => {
+    if (!hasFiles(e)) return;
     e.preventDefault();
     dragCounter++;
     overlay?.classList.remove("hidden");
   });
   body.addEventListener("dragleave", (e) => {
+    if (!dragCounter) return;
     e.preventDefault();
     dragCounter--;
     if (dragCounter <= 0) clearDropOverlay();
   });
-  body.addEventListener("dragover", (e) => e.preventDefault());
+  body.addEventListener("dragover", (e) => {
+    if (hasFiles(e)) e.preventDefault();
+  });
   body.addEventListener("drop", (e) => {
+    if (!dragCounter && !e.dataTransfer?.files?.length) return;
     e.preventDefault();
     clearDropOverlay();
     const file = e.dataTransfer.files[0];
@@ -63,9 +71,12 @@ function initDragCover() {
     if (READER_FILE.test(file.name)) showToast("EPUB and PDF drops open in LocalReader.", "info", 1200);
     else showToast("Drop an EPUB or PDF to open it in LocalReader. Paste practice text into a lesson.");
   });
+  window.addEventListener?.("dragend", clearDropOverlay);
+  window.addEventListener?.("blur", clearDropOverlay);
 }
 
 export function initNativeDrop() {
+  window.showToast = showToast;
   window.__falcoClearDropOverlay = clearDropOverlay;
   window.__falcoOnNativeBookDrop = openInReader;
   window.__lrProcessPendingNativeDrops = processPendingDrops;

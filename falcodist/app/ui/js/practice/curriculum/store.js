@@ -83,7 +83,7 @@ export function moveName(names, index, delta) {
 }
 
 export function sortedNames(names) {
-  return names.slice().sort((a, b) => a.localeCompare(b, undefined, { sensitivity: "base" }));
+  return names.slice().sort((a, b) => a.localeCompare(b, undefined, { sensitivity: "base", numeric: true }));
 }
 
 export function lessonUrl(group, lesson) {

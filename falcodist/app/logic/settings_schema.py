@@ -369,6 +369,7 @@ class Editing(Zone):
     skip_words: bool = _bool(True)
     cursor_style: Literal["off", "default", "block", "outline", "underline"] = "default"
     cursor_smooth: Literal["off", "fast", "medium", "slow"] = "medium"
+    cursor_blink: Literal["solid", "blink", "smooth", "phase", "expand"] = "solid"
 
 
 class PracticeDrawer(Editing):

@@ -137,7 +137,16 @@ export function paintModalManage() {
 
     const left = document.createElement("div");
     left.className = "flex items-center gap-2";
-    left.innerHTML = `<span class="text-blue-400 text-xs">▼</span><strong class="text-zinc-100 font-semibold text-sm">${group.name}</strong><span class="text-[11px] text-zinc-400 font-mono bg-zinc-800 px-2 py-0.5 rounded">${lessons.length} lesson${lessons.length === 1 ? "" : "s"}</span>`;
+    const arrow = document.createElement("span");
+    arrow.className = "text-blue-400 text-xs";
+    arrow.textContent = "▼";
+    const title = document.createElement("strong");
+    title.className = "text-zinc-100 font-semibold text-sm";
+    title.textContent = group.name;
+    const countBadge = document.createElement("span");
+    countBadge.className = "text-[11px] text-zinc-400 font-mono bg-zinc-800 px-2 py-0.5 rounded";
+    countBadge.textContent = `${lessons.length} lesson${lessons.length === 1 ? "" : "s"}`;
+    left.append(arrow, title, countBadge);
 
     const more = moreButton(group.name);
     more.classList.add("is-shown");

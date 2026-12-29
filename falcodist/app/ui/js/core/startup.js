@@ -4,6 +4,45 @@
 // the next launch.
 import { getZone, saveZone } from "./settings-zones.js";
 import { startSidebarDocked } from "../shell/sidebar.js";
+import { warmTextCursor } from "./text-cursor.js";
+
+// Dynamic typing/caret/Ruby/tape classes first added when the user starts
+// typing. Showing them briefly on a hidden node at startup lets the runtime
+// stylesheet observer cache them before the first caret glide runs.
+const TYPING_WARMUP_CLASSES = [
+    "is-typing", "is-done", "is-current", "is-bad", "is-masked", "is-blurred", "is-unblurring",
+    "is-correct", "is-expected", "is-wrong", "is-latest", "is-dim", "is-miss", "is-missed", "is-extra",
+    "is-prior", "is-plain", "is-incomplete", "is-atomic-miss", "is-command", "progress", "mistake", "neutral",
+    "practice-caret", "mt-line", "mt-word", "mt-letter",
+    "ruby-feedback", "ruby-stroke", "ruby-stroke-sep", "ruby-key", "ruby-command-note",
+    "paper-tape-line", "paper-tape-outline", "paper-tape-word", "paper-tape-expected", "paper-tape-caret", "tape-key",
+    "book-input-tape-row", "is-pending", "is-skip", "is-skipped", "is-undo", "is-silent", "is-partial", "is-next",
+].join(" ");
+
+let startupWarmed = false;
+
+/** Warms the caret animation loop, display refresh timing, and dynamic typing
+ * classes as soon as the UI is ready, then runs `onDictReady` once the steno
+ * dictionary is ready (and whenever the theory changes). */
+export function warmTypingStartup({ isDictReady = () => false, onDictReady = null } = {}) {
+    if (startupWarmed) return;
+    startupWarmed = true;
+    const warmNode = document.body ? document.createElement("div") : null;
+    if (warmNode) {
+        warmNode.hidden = true;
+        warmNode.setAttribute("aria-hidden", "true");
+        warmNode.className = TYPING_WARMUP_CLASSES;
+        document.body.append(warmNode);
+    }
+    void warmTextCursor(window).finally(() => warmNode?.remove());
+    if (typeof onDictReady === "function") {
+        let warmed = false;
+        const run = () => { warmed = true; onDictReady(); };
+        if (isDictReady()) run();
+        document.addEventListener("steno-dict-ready", () => { if (!warmed) run(); });
+        document.addEventListener("steno-theory-changed", run);
+    }
+}
 
 export const startupSettings = () => getZone("app.startup");
 

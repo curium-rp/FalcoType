@@ -2,10 +2,22 @@ import { fetchJSON } from "../../core/api.js";
 import { showToast } from "../../core/ui.js";
 import { getTheory } from "../../steno-app/steno-engine.js";
 import { closeLapwingBook, isLapwingBookPinned, setLapwingBookPinned, showLapwingBookReturn } from "../../shell/lapwing-book-view.js";
-import { curriculum, records, inListRecords, lessonName, openLesson } from "./store.js";
+import {
+  curriculum,
+  records,
+  inListRecords,
+  lessonName,
+  lessonStatus,
+  lessonUrl,
+  openLesson,
+  putCurriculum,
+  refreshPracticeCurriculum,
+} from "./store.js";
+import { showLapwingDialog } from "./lapwing-dialog.js";
 
 let lapwingChapters = null;
 let lapwingBusy = false;
+let lapwingDrillOpening = false;
 let lapwingCatalogToken = 0;
 const lapwingOpen = new Map();
 
@@ -280,11 +292,12 @@ export function syncLapwingDrill() {
   lapwingHooks.repaintLibrary?.();
 }
 
-function notifyLapwingImported() {
-  document.dispatchEvent(new CustomEvent("practice-groups-change"));
+function findSavedLesson(chapter, drillName) {
+  const group = curriculum.groupsData.find((item) => item.name === chapter?.group_name);
+  return records(group).find((item) => lessonName(item) === drillName) || null;
 }
 
-async function runLapwingImport(chapterNum, overwrite) {
+async function runLapwingImport(chapterNum, overwrite, { resetStatus = false } = {}) {
   if (lapwingBusy) return;
   lapwingBusy = true;
   if (lapwingChapters) paintLapwing(lapwingChapters);
@@ -302,7 +315,11 @@ async function runLapwingImport(chapterNum, overwrite) {
     } else {
       const data = await fetchJSON("/api/curriculum/lapwing/load", {
         method: "POST",
-        body: JSON.stringify({ chapter: chapterNum, overwrite: !!overwrite }),
+        body: JSON.stringify({
+          chapter: chapterNum,
+          overwrite: !!overwrite,
+          reset_status: !!resetStatus,
+        }),
       });
       const name = data?.result?.group_name || `Chapter ${chapterNum}`;
       lapwingOpen.set(String(chapterNum), true);
@@ -311,18 +328,22 @@ async function runLapwingImport(chapterNum, overwrite) {
         "success",
       );
     }
-    notifyLapwingImported();
   } catch (err) {
     console.error(err);
     showToast(err?.message || "Could not import Lapwing", "error");
   } finally {
-    lapwingBusy = false;
-    await renderLapwingTOC();
+    try {
+      await Promise.all([refreshPracticeCurriculum(), renderLapwingTOC()]);
+    } finally {
+      lapwingBusy = false;
+      if (lapwingChapters) paintLapwing(lapwingChapters);
+    }
   }
 }
 
 // A drill link in the book (practice/9-right-v.txt): its file names the drill
-// in lapwing.sqlite. Import the chapter if needed, then open that lesson.
+// in lapwing.sqlite. Import the chapter if needed, handle plan/finished status,
+// then open that lesson.
 function findLapwingDrill(file) {
   for (const chapter of lapwingChapters || []) {
     const drill = lapwingDrills(chapter).find((item) => item.file === file);
@@ -331,30 +352,117 @@ function findLapwingDrill(file) {
   return null;
 }
 
+async function moveDrillToInList(groupName, drillName) {
+  await putCurriculum(`${lessonUrl(groupName, drillName)}/status`, { status: "in_list" });
+  await refreshPracticeCurriculum();
+}
+
 export async function openLapwingDrill({ file, page, section, label }) {
-  if (!lapwingChapters) await renderLapwingTOC();
-  let hit = findLapwingDrill(file);
-  if (!hit) {
-    showToast("This drill is not in FalcoType's Lapwing curriculum", "error");
-    return;
-  }
-  if (!hit.chapter.is_loaded) {
-    if (lapwingBusy) {
-      showToast("A Lapwing import is running. Try again in a moment.");
+  if (lapwingDrillOpening) return;
+  lapwingDrillOpening = true;
+  try {
+    if (!lapwingChapters) await renderLapwingTOC();
+    if (!curriculum.groupsData.length && !curriculum.loadFailed) await refreshPracticeCurriculum();
+    let hit = findLapwingDrill(file);
+    if (!hit) {
+      showToast("This drill is not in FalcoType's Lapwing curriculum", "error");
       return;
     }
-    await runLapwingImport(hit.chapter.chapter_num, false);
-    hit = findLapwingDrill(file);
-    if (!hit?.chapter.is_loaded) return;
+    const hasGroup = curriculum.groupsData.some((item) => item.name === hit.chapter.group_name);
+    if (!hit.chapter.is_loaded || !hasGroup) {
+      if (lapwingBusy) {
+        showToast("A Lapwing import is running. Try again in a moment.");
+        return;
+      }
+      await runLapwingImport(hit.chapter.chapter_num, false);
+      hit = findLapwingDrill(file);
+      if (!hit?.chapter.is_loaded) return;
+    }
+
+    let savedLesson = findSavedLesson(hit.chapter, hit.drill.name);
+    if (!savedLesson) {
+      const choice = await showLapwingDialog({
+        title: "Drill missing from group",
+        badge: "Lapwing Import",
+        badgeTone: "warn",
+        highlight: `${hit.chapter.group_name} · ${hit.drill.name}`,
+        message: "This drill is not currently in your saved group. Re-import the chapter to restore it and start practicing?",
+        actions: [
+          { id: "cancel", label: "Cancel", variant: "ghost" },
+          { id: "reimport", label: "Re-import & Practice", variant: "primary" },
+        ],
+      });
+      if (choice !== "reimport") return;
+      if (lapwingBusy) {
+        showToast("A Lapwing import is running. Try again in a moment.");
+        return;
+      }
+      await runLapwingImport(hit.chapter.chapter_num, true, { resetStatus: false });
+      hit = findLapwingDrill(file);
+      savedLesson = hit ? findSavedLesson(hit.chapter, hit.drill.name) : null;
+      if (!savedLesson) return;
+    }
+
+    const status = lessonStatus(savedLesson);
+    if (status === "plan") {
+      try {
+        await moveDrillToInList(hit.chapter.group_name, hit.drill.name);
+        showToast(`Moved "${hit.drill.name}" to In List`, "success");
+      } catch (err) {
+        console.error(err);
+        showToast(err?.message || "Could not update lesson status", "error");
+        return;
+      }
+    } else if (status === "finished") {
+      const choice = await showLapwingDialog({
+        title: "Drill is marked Finished",
+        badge: "Finished",
+        badgeTone: "finished",
+        highlight: `${hit.chapter.group_name} · ${hit.drill.name}`,
+        message: "Do you want to move this drill back to In List before practicing, or just practice it while keeping it Finished?",
+        actions: [
+          { id: "cancel", label: "Cancel", variant: "ghost" },
+          { id: "practice", label: "Just Practice", variant: "default" },
+          { id: "in_list", label: "Move to In List & Practice", variant: "primary" },
+        ],
+      });
+      if (!choice || choice === "cancel") return;
+      if (choice === "in_list") {
+        try {
+          await moveDrillToInList(hit.chapter.group_name, hit.drill.name);
+          showToast(`Moved "${hit.drill.name}" to In List`, "success");
+        } catch (err) {
+          console.error(err);
+          showToast(err?.message || "Could not update lesson status", "error");
+          return;
+        }
+      }
+    }
+
+    closeLapwingBook();
+    showLapwingBookReturn({ group: hit.chapter.group_name, lesson: hit.drill.name, page, section, label });
+    openLesson(hit.chapter.group_name, hit.drill.name, true, { fromBook: true });
+  } finally {
+    lapwingDrillOpening = false;
   }
-  const saved = lapwingSavedNames(hit.chapter);
-  if (saved.size && !saved.has(hit.drill.name)) {
-    showToast(`"${hit.drill.name}" is not in your ${hit.chapter.group_name} group. Re-import the chapter to add it.`, "error");
-    return;
-  }
-  closeLapwingBook();
-  showLapwingBookReturn({ group: hit.chapter.group_name, lesson: hit.drill.name, page, section, label });
-  openLesson(hit.chapter.group_name, hit.drill.name, true, { fromBook: true });
+}
+
+async function promptReimport(chapterNum) {
+  const chapter = (lapwingChapters || []).find((item) => Number(item.chapter_num) === chapterNum);
+  const label = chapter?.title || `Chapter ${chapterNum}`;
+  const choice = await showLapwingDialog({
+    title: "Re-import Lapwing chapter?",
+    badge: "Lapwing Import",
+    highlight: label,
+    message: "Refreshes drills, strokes, and book order from the Lapwing curriculum. Your History stays.",
+    actions: [
+      { id: "cancel", label: "Cancel", variant: "ghost" },
+      { id: "reset", label: "Re-import & Reset to In List", variant: "default" },
+      { id: "keep", label: "Re-import (Keep Status)", variant: "primary" },
+    ],
+  });
+  if (choice === "keep") await runLapwingImport(chapterNum, true, { resetStatus: false });
+  else if (choice === "reset") await runLapwingImport(chapterNum, true, { resetStatus: true });
 }
 
 export function onLapwingClick(event) {
@@ -381,11 +489,10 @@ export function onLapwingClick(event) {
     const chapterNum = Number(button.dataset.chapter);
     if (!Number.isFinite(chapterNum)) return;
     if (action === "reimport") {
-      const chapter = (lapwingChapters || []).find((item) => Number(item.chapter_num) === chapterNum);
-      const label = chapter?.title || `Chapter ${chapterNum}`;
-      if (!confirm(`Re-import ${label}? Existing strokes in this group will be replaced.`)) return;
+      promptReimport(chapterNum).catch((err) => console.error(err));
+      return;
     }
-    runLapwingImport(chapterNum, action === "reimport");
+    runLapwingImport(chapterNum, false);
     return;
   }
   if (action === "open") {

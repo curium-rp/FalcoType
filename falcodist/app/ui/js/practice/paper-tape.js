@@ -55,25 +55,36 @@ function inAppMode() {
     return hasRawStenoStream();
 }
 
-export function addTapeLine({ outline, word = "", isMiss = false, isPartial = false, isUndo = false, seq = 0, expected = "",
+export function addTapeLine({ outline, word = "", isMiss = false, isPartial = false, isUndo = false, noop = false, seq = 0, expected = "",
     tape = null, absorbed = [], joined = "" }) {
     const stroke = String(outline || "").trim();
     if (!stroke) return;
 
     if (isUndo) {
-        // Strike-through the previous active line on the paper tape instead of deleting it
-        for (let i = lines.length - 1; i >= 0; i--) {
-            if (!lines[i].isUndo && !lines[i].isUndone) {
-                lines[i].isUndone = true;
-                break;
+        if (!noop) {
+            // Strike-through the undone line on the paper tape instead of deleting it.
+            // Prefer matching the translator's sequence when known so locked words are untouched.
+            let target = -1;
+            if (seq) {
+                for (let i = lines.length - 1; i >= 0; i--) {
+                    if (!lines[i].isUndo && !lines[i].isUndone && lines[i].seq === seq) { target = i; break; }
+                }
             }
-        }
-        // Lines the undone translation had absorbed stand on their own again.
-        for (const line of lines) if (line.joinedSeq === seq) { delete line.joined; delete line.joinedSeq; }
-        // So do strokes the undone one had handed to the next word: misses of their own word.
-        for (const line of lines) if (seq && line.missed?.by === seq) {
-            const { by, ...grade } = line.missed;
-            Object.assign(line, grade); delete line.missed;
+            if (target < 0) {
+                for (let i = lines.length - 1; i >= 0; i--) {
+                    if (!lines[i].isUndo && !lines[i].isUndone) { target = i; break; }
+                }
+            }
+            if (target >= 0) lines[target].isUndone = true;
+            // Lines the undone translation had absorbed stand on their own again.
+            if (seq) {
+                for (const line of lines) if (line.joinedSeq === seq) { delete line.joined; delete line.joinedSeq; }
+                // So do strokes the undone one had handed to the next word: misses of their own word.
+                for (const line of lines) if (line.missed?.by === seq) {
+                    const { by, ...grade } = line.missed;
+                    Object.assign(line, grade); delete line.missed;
+                }
+            }
         }
         lines.push({
             seq,

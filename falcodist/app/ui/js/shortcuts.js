@@ -5,6 +5,7 @@
  *   closeSidebarMiniPopups
  */
 import { closeAllDrawers } from "./core/ui.js";
+import { hasBlockingOverlay, isElementVisible, isTextInputElement } from "./core/overlays.js";
 import { closeModelManagerModal } from "./reader/downloader.js";
 import { closeCurriculumModal, toggleCurriculumModal } from "./practice/curriculum.js";
 import { restartCurrentLesson, canResetCurrentLesson } from "./practice/lesson-nav.js";
@@ -19,11 +20,6 @@ function isTypingRunActive() {
     return barTyping || runTicking;
   }
   return !!document.getElementById("practiceBars")?.classList.contains("is-typing");
-}
-
-function overlayOpen(extra = "") {
-  const overlays = document.querySelectorAll(`[role="dialog"]:not([aria-hidden="true"]), [role="menu"]:not([aria-hidden="true"]), .voice-settings-drawer.open, #curriculumModal, #tocModal, #customLessonPage, #modelManagerModal, #settingHelpPopup${extra}`);
-  return Array.from(overlays).some(node => node.getClientRects().length > 0 && getComputedStyle(node).visibility !== "hidden");
 }
 
 // A finished Book result owns its own keys before this listener hears them.
@@ -43,9 +39,8 @@ export function handleBookShortcut(event) {
     return true;
   }
   const target = event.target;
-  if (target?.id !== "bookPracticeInput" && (target?.matches?.("input, textarea, select") || target?.isContentEditable)) return restart;
-  // As Book's own input check, and mini popups keep Esc for closing themselves.
-  if (overlayOpen(', [id$="Modal"], .study-mode-drawer, .sidebar-mini-popup')) return restart;
+  if (target?.id !== "bookPracticeInput" && isTextInputElement(target)) return restart;
+  if (hasBlockingOverlay({ includeMenus: true })) return restart;
   const controller = document.getElementById("bookPracticeInput")?.bookTypingController;
   if (!controller) return restart;
   if (event.repeat) { event.preventDefault(); return true; }
@@ -59,8 +54,8 @@ export function handlePracticeResetShortcut(event) {
   const reset = event.key === "Escape" || ((event.ctrlKey || event.metaKey) && !event.shiftKey && event.key.toLowerCase() === "r");
   if (!reset || event.defaultPrevented || !document.body.classList.contains("practice-mode")) return false;
   const target = event.target;
-  if (target?.id !== "practiceInput" && (target?.matches?.("input, textarea, select") || target?.isContentEditable)) return false;
-  if (overlayOpen()) return false;
+  if (target?.id !== "practiceInput" && isTextInputElement(target)) return false;
+  if (hasBlockingOverlay({ includeMenus: true })) return false;
 
   if (event.key === "Escape") {
     if (typeof closePracticeBars === "function" && closePracticeBars()) {
@@ -124,11 +119,10 @@ export function initShortcuts({ closeSidebarMiniPopups }) {
     // While actively mid-run, Tab is swallowed on the typing input so pinky slips next to Q
     // (in-app QWERTY steno) neither interrupt the run nor tab focus away from typing.
     if (e.key === "Tab" && !e.ctrlKey && !e.metaKey && !e.altKey && !e.shiftKey && !e.defaultPrevented && !isSettingsPaletteOpen()) {
-      const onStage = document.body.classList.contains("practice-mode") && !document.body.classList.contains("lapwing-book-open");
+      const onStage = document.body.classList.contains("practice-mode");
       const target = e.target;
-      const inOtherField = target && !["practiceInput", "bookPracticeInput"].includes(target.id) &&
-        (target.matches?.("input, textarea, select") || target.isContentEditable);
-      if (onStage && !inOtherField && !overlayOpen(', [id$="Modal"], .study-mode-drawer, .sidebar-mini-popup, #typoFloatMenu.open, .menubar-item.open, #bookPracticeResult:not([hidden]), #englishResult:not([hidden])')) {
+      const inOtherField = target && !["practiceInput", "bookPracticeInput"].includes(target.id) && isTextInputElement(target);
+      if (onStage && !inOtherField && !hasBlockingOverlay({ includeMenus: true, includeResults: true })) {
         e.preventDefault();
         e.stopPropagation();
         if (!e.repeat && !isTypingRunActive()) openSettingsPalette();
@@ -208,7 +202,7 @@ export function initShortcuts({ closeSidebarMiniPopups }) {
       const histModal = document.getElementById("historyModal");
       if (histModal && !histModal.classList.contains("hidden")) {
         e.preventDefault();
-        const histInput = document.getElementById("historySearchInput");
+        const histInput = document.getElementById("historyLesson");
         if (histInput) {
           histInput.focus();
           histInput.select();
@@ -217,22 +211,43 @@ export function initShortcuts({ closeSidebarMiniPopups }) {
       }
     }
 
-    if (e.key !== "Escape") return;
-    if (typeof closePracticeBars === "function" && closePracticeBars()) {
+    if (e.key !== "Escape" || e.defaultPrevented) return;
+    const enginePopup = document.getElementById("engineStatusPopup");
+    const kokoroPopup = document.getElementById("kokoroDownloadPopup");
+    const curriculumModal = document.getElementById("curriculumModal");
+    const tocModal = document.getElementById("tocModal");
+    const modelModal = document.getElementById("modelManagerModal");
+    const openDrawers = [...document.querySelectorAll(".voice-settings-drawer.open")];
+    const handled = [enginePopup, kokoroPopup, curriculumModal, tocModal, modelModal, ...openDrawers].filter(Boolean);
+    if (hasBlockingOverlay({ exclude: handled, includeMenus: true, includeStageViews: false })) return;
+    if ([enginePopup, kokoroPopup].some(isElementVisible)) {
       e.preventDefault();
+      closeSidebarMiniPopups();
       return;
     }
-    const curriculumModal = document.getElementById("curriculumModal");
-    if (curriculumModal && !curriculumModal.classList.contains("hidden")) {
+    if (isElementVisible(curriculumModal)) {
       e.preventDefault();
       closeCurriculumModal();
       return;
     }
-    closeSidebarMiniPopups();
-    closeModelManagerModal();
-    if (e.target.tagName === "INPUT" || e.target.tagName === "TEXTAREA" || e.target.isContentEditable) return;
-    e.preventDefault();
-    document.getElementById("tocModal")?.classList.add("hidden");
-    closeAllDrawers();
+    if (isElementVisible(tocModal)) {
+      e.preventDefault();
+      tocModal.classList.add("hidden");
+      return;
+    }
+    if (isElementVisible(modelModal)) {
+      e.preventDefault();
+      closeModelManagerModal();
+      return;
+    }
+    if (openDrawers.some(isElementVisible)) {
+      e.preventDefault();
+      closeAllDrawers();
+      return;
+    }
+    if (hasBlockingOverlay({ includeMenus: true })) return;
+    if (typeof closePracticeBars === "function" && closePracticeBars()) {
+      e.preventDefault();
+    }
   });
 }

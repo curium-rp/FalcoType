@@ -158,7 +158,7 @@ function fillModalArrange() {
     note.textContent = "Select a group.";
     lessonList.appendChild(note);
   }
-  lessons.forEach((lesson) => {
+  lessons.forEach((lesson, idx) => {
     const name = lessonName(lesson);
     const row = document.createElement("button");
     row.type = "button";
@@ -167,7 +167,8 @@ function fillModalArrange() {
     lessonTarget(row, curriculum.selectedGroup, name);
     const index = document.createElement("span");
     index.className = "curriculum-index";
-    index.textContent = String(lesson.position || "");
+    const pos = Number(lesson.position);
+    index.textContent = String(Number.isFinite(pos) && pos > 0 ? pos : idx + 1);
     const label = document.createElement("span");
     label.className = "curriculum-pick-label";
     label.textContent = name;

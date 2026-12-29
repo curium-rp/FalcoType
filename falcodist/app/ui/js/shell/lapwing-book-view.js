@@ -6,6 +6,7 @@
 // messages. curriculum.js opens a drill, and a "Back to …" bar on that lesson
 // returns to the same place.
 import { state } from "../core/state.js";
+import { focusTypingInput } from "../core/overlays.js";
 import { getZone, saveZone, registerCloseFlush } from "../core/settings-zones.js";
 import { attachWakeLockWindow } from "../core/wakelock.js";
 import { isSidebarDocked, isSidebarPinned, setSidebarDocked } from "./sidebar.js";
@@ -382,6 +383,8 @@ export function closeLapwingBook() {
   if (!view || view.root.hidden) return;
   // Flush any debounced scroll save before hiding the frame.
   flushBookPlace();
+  // Pause animated diagrams inside the iframe before hiding it.
+  try { view.frame.contentWindow?.postMessage({ type: "lapwing-book-hidden" }, location.origin); } catch { /* cross-origin or detached */ }
   // Any loop speaking turns off rather than waiting to start again on return.
   const lost = voice.lost;
   releaseVoice();
@@ -391,6 +394,8 @@ export function closeLapwingBook() {
   const shouldRestore = restoreSidebarOnClose;
   restoreSidebarOnClose = false;
   if (shouldRestore && isSidebarPinned()) setSidebarDocked(true);
+  try { window.focus(); } catch { /* ignore */ }
+  focusTypingInput();
 }
 
 export function isLapwingBookOpen() {

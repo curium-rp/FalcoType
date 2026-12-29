@@ -1,6 +1,7 @@
 
 import { state, applyDocumentUiLang } from './state.js';
 import { fetchJSON } from './api.js';
+import { focusTypingInput, hasBlockingOverlay, isElementVisible } from './overlays.js';
 
 // --- Icon Management ---
 export function renderIcons() {
@@ -148,19 +149,57 @@ export function showToast(msg, type = "info", duration = 3000) {
 }
 
 // --- Drawer Management ---
+let drawerEscapeWired = false;
+
+function syncDrawerA11y(drawer) {
+    if (!drawer) return;
+    const open = drawer.classList.contains("open");
+    drawer.setAttribute("aria-hidden", String(!open));
+    drawer.inert = !open;
+}
+
+function dismissDrawer(drawer) {
+    if (!drawer) return;
+    toggleSettingsDrawer(drawer, false);
+    const opener = drawer.settingsOpener?.isConnected ? drawer.settingsOpener
+        : document.getElementById(drawer.id === "voiceSettingsDrawer" ? "voiceSettingsBtn" : "practiceSettingsBtn");
+    if (isElementVisible(opener) && !opener.disabled) opener.focus({ preventScroll: true });
+    else focusTypingInput();
+}
+
+function wireDrawerEscape() {
+    if (drawerEscapeWired || typeof document === "undefined") return;
+    drawerEscapeWired = true;
+    document.querySelectorAll(".voice-settings-drawer").forEach(syncDrawerA11y);
+    document.addEventListener("keydown", (event) => {
+        if (event.key !== "Escape" || event.defaultPrevented) return;
+        const drawer = document.querySelector(".voice-settings-drawer.open");
+        if (!drawer || hasBlockingOverlay({ exclude: drawer, includeMenus: true, includeStageViews: false })) return;
+        event.preventDefault();
+        event.stopPropagation();
+        dismissDrawer(drawer);
+    });
+}
+
 export function toggleSettingsDrawer(drawerId, open) {
+    wireDrawerEscape();
     const drawer = typeof drawerId === "string" ? document.getElementById(drawerId) : drawerId;
     const overlay = document.getElementById("drawerOverlay");
     if (open) {
         document.querySelectorAll(".voice-settings-drawer").forEach(d => {
-            if (d !== drawer) d.classList.remove("open");
+            if (d !== drawer) {
+                d.classList.remove("open");
+                syncDrawerA11y(d);
+            }
         });
         drawer?.classList.add("open");
+        syncDrawerA11y(drawer);
         overlay?.classList.add("active");
         renderIcons();
         document.dispatchEvent(new CustomEvent("settings-drawer-change", { detail: { open: true } }));
     } else {
         drawer?.classList.remove("open");
+        syncDrawerA11y(drawer);
         const anyOpen = Array.from(document.querySelectorAll(".voice-settings-drawer")).some(d => d.classList.contains("open"));
         if (!anyOpen) {
             overlay?.classList.remove("active");
@@ -170,10 +209,16 @@ export function toggleSettingsDrawer(drawerId, open) {
 }
 
 export function closeAllDrawers() {
-    document.querySelectorAll(".voice-settings-drawer").forEach(d => d.classList.remove("open"));
+    wireDrawerEscape();
+    document.querySelectorAll(".voice-settings-drawer").forEach(d => {
+        d.classList.remove("open");
+        syncDrawerA11y(d);
+    });
     document.getElementById("drawerOverlay")?.classList.remove("active");
     document.dispatchEvent(new CustomEvent("settings-drawer-change", { detail: { open: false } }));
 }
+
+wireDrawerEscape();
 
 // --- Translations ---
 export async function updateTranslations(lang) {

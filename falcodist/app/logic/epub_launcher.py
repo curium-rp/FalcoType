@@ -19,6 +19,7 @@ from urllib.error import HTTPError, URLError
 from urllib.parse import quote, urlsplit
 from urllib.request import HTTPRedirectHandler, ProxyHandler, Request, build_opener
 
+from ..config import fonts_dir
 from .reader_paths import READER_DIST, reader_python, shared_path
 from .tts_owner import tts_owner
 from .local_server import pick_host
@@ -132,6 +133,7 @@ class ReaderLauncher:
             env["LOCALREADER_MODE"] = "falcotype"
             env["LOCALREADER_HOST"] = pick_host(embedded=True)
             env["FALCOTYPE_MODELS_DIR"] = str(Path(__file__).resolve().parents[1] / "models")
+            env["FALCOTYPE_FONTS_DIR"] = str(fonts_dir)
             token = secrets.token_urlsafe(32)
             env["LOCALREADER_BRIDGE_TOKEN"] = token
             if self._job is None:
@@ -288,6 +290,10 @@ class ReaderLauncher:
         self._engine_owner.shutdown()
         if launch is not None:
             self._terminate(launch.process)
+
+    def stop_for_update(self):
+        """Stop any managed Reader before an update restart without reloading Kokoro."""
+        self.stop()
 
     @staticmethod
     def _terminate(process):

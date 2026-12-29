@@ -133,7 +133,7 @@ export class EnglishTextRun {
         if (run.expired(now)) { this.input.value = before; this.finish("time_limit"); return; }
         // A correct word stays locked with its Space, as Monkeytype, unless Delete correct
         // words is on; a rejected edit leaves the text as it was.
-        if (after !== before && (after.length < this.lockedLength() || (run.input(value, now), run.typed.join("") !== after))) {
+        if (after !== before && (this.violatesLock(before, after) || (run.input(value, now), run.typed.join("") !== after))) {
             this.input.value = before;
             this.hooks.paint();
             return;
@@ -159,6 +159,15 @@ export class EnglishTextRun {
             if (run.target[end] === " " && cells[end]?.state === "correct") return cells[end].input_end;
         }
         return 0;
+    }
+
+    violatesLock(before, after) {
+        const locked = this.lockedLength();
+        if (!locked) return false;
+        const prev = characters(before), next = characters(after);
+        if (next.length < locked) return true;
+        for (let i = 0; i < locked; i++) if (next[i] !== prev[i]) return true;
+        return false;
     }
 
     // ---- What Practice draws ----

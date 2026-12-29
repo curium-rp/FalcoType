@@ -1434,7 +1434,12 @@ function translateInputStroke(outline, macroChain) {
       previous.replaced[i].bfVer = -1;
       translations.push(previous.replaced[i]);
     }
-    if (bookFormatter) bookPreviousText = "";
+    if (bookFormatter) {
+      const relBoundary = boundaryIndex();
+      if (translations.length <= relBoundary) bookPreviousText = "";
+      else if (bookFormatter.step) bookPreviousText = ensureBookComputed(translations.length - 1).bfAfterLine;
+      else bookPreviousText = bookLineText(bookSequence().format?.text ?? "");
+    }
     const chain = macroChain || new Set();
     chain.add(stroke);
     const result = translateInputStroke(toggled, chain);

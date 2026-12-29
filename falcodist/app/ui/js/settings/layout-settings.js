@@ -33,6 +33,7 @@ import { closeTapeQuickSettings } from "../practice/paper-tape.js";
 import { HidPresence } from "../steno-app/plover-hid.js";
 import { initDisplaySettings } from "./display-settings.js";
 import { getZone } from "../core/settings-zones.js";
+import { isElementVisible } from "../core/overlays.js";
 import { showToast } from "../core/ui.js";
 import { state } from "../core/state.js";
 import { initDictionaryControls } from "./dictionary-controls.js";
@@ -536,13 +537,14 @@ export function initLayoutModal() {
   closeBtn?.addEventListener("click", closeLayoutModal);
 
   window.addEventListener("keydown", (event) => {
-    if (event.key !== "Escape") return;
+    if (event.key !== "Escape" || event.defaultPrevented) return;
+    if (isElementVisible(document.getElementById("settingHelpPopup"))) return;
     const arrange = document.getElementById("dictionaryArrangePanel");
     if (arrange && !arrange.hidden) return;
     const open = document.getElementById("layoutSettingsModal");
     if (!open || open.classList.contains("hidden")) return;
     event.preventDefault();
-    event.stopPropagation();
+    event.stopImmediatePropagation();
     closeLayoutModal();
   }, true);
 

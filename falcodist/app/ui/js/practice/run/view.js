@@ -39,7 +39,7 @@ function wordsPerMinute() {
 
 let practiceCaret = null;
 let rubyInset = 0;
-let caretSeen = { phrase: null, index: 0 };
+let caretSeen = { phrases: null, phrase: null, index: 0, lineStart: 0 };
 /** Typing shows the caret solid, as a text field's does. */
 export function caretActivity() { practiceCaret?.activity(); }
 export function syncPracticeCaret(options = { animate: true }, letters = null) {
@@ -54,11 +54,20 @@ export function syncPracticeCaret(options = { animate: true }, letters = null) {
         return;
     }
     const word = host.querySelector(`.mt-word.is-current[data-index="${practice.index}"]`);
-    const index = word ? practiceCaretIndex(letters ?? (englishLive() ? englishText.letters(practice.index) : currentLetters(currentSplit()))) : 0;
+    if (!word) {
+        practiceCaret.hide(settings);
+        return;
+    }
+    const index = practiceCaretIndex(letters ?? (englishLive() ? englishText.letters(practice.index) : currentLetters(currentSplit())));
     // A new lesson or a reset goes straight there. One word back is Undo, which glides.
-    const snap = Boolean(options?.snap) || practice.phrases[caretSeen.index] !== caretSeen.phrase || practice.index < caretSeen.index - 1;
-    caretSeen = { phrase: practice.phrases[practice.index], index: practice.index };
-    practiceCaret.place(host, word, index, settings, { ...options, snap, inset: rubyInset });
+    const snap = Boolean(options?.snap) || practice.phrases !== caretSeen.phrases || practice.phrases[caretSeen.index] !== caretSeen.phrase || practice.index < caretSeen.index - 1;
+    // When Practice scrolls its 1- or 3-line window, the new line reuses the old
+    // row's `top` coordinate; tell TextCursor so it enters as a line wrap rather
+    // than sweeping backward across the row.
+    const lineWrap = !snap && practice.lineStart !== caretSeen.lineStart && practice.index !== caretSeen.index
+        ? Math.sign(practice.lineStart - caretSeen.lineStart) : 0;
+    caretSeen = { phrases: practice.phrases, phrase: practice.phrases[practice.index], index: practice.index, lineStart: practice.lineStart };
+    practiceCaret.place(host, word, index, settings, { ...options, snap, lineWrap, inset: rubyInset });
 }
 
 export function renderMaterial(caretOptions) {
@@ -133,13 +142,18 @@ export function renderTyped() {
     caretActivity();
 }
 
+let packedView = null;
+/** Marks the packed word lines dirty so the next draw re-measures widths. */
+export function invalidatePracticeLayout() { packedView = null; }
+
 function drawMaterial() {
     const host = document.getElementById("practiceWords");
-    if (!host) { stopPromptPrecache(); return; }
+    if (!host) { stopPromptPrecache(); packedView = null; return; }
     const parked = practice.done && practice.phrases.length > 0;
     const phrase = currentPhrase();
     if (!phrase && !parked) {
         stopPromptPrecache();
+        packedView = null;
         host.classList.remove("hidden");
         host.replaceChildren();
         renderStrokeTip();
@@ -154,6 +168,7 @@ function drawMaterial() {
     const roomForRuby = input_ruby && !english && hasRawStenoStream();
     if (english) practice.index = englishText.currentIndex;
     if (practice.learn && !english) {
+        packedView = null;
         applyPracticeRuby(host, roomForRuby, ruby_gap, false);
         renderLearningMaterial(host, split, bad, parked);
         alignPracticeRuby(host);
@@ -169,6 +184,45 @@ function drawMaterial() {
     host.classList.toggle("is-one-word", layout === "hidden");
     host.classList.remove("is-learn");
     const limit = visibleLineCount();
+    const multiline = limit > 1;
+    const shiftAt = multiline ? 2 : 1;
+    const makeWord = english ? makeEnglishWord : (index) => makePracticeWord(index, split, bad);
+
+    // Fast path: when visible lines, width, and word list did not change and the
+    // active word stays before the line-shift threshold, update only the changed
+    // word(s) in place instead of rebuilding and measuring 80 probe elements.
+    if (!parked && layout !== "hidden" && packedView &&
+        packedView.runRevision === practiceRunRevision &&
+        packedView.phrases === practice.phrases &&
+        packedView.phrasesLen === practice.phrases.length &&
+        packedView.lineStart === practice.lineStart &&
+        packedView.layout === layout &&
+        packedView.english === english &&
+        packedView.summaryOpen === practice.summaryOpen &&
+        !packedView.hadExtras &&
+        packedView.width === host.clientWidth) {
+        const englishHasExtras = english && (
+            englishText.letters(packedView.renderedIndex)?.some((l) => l.extra) ||
+            englishText.letters(practice.index)?.some((l) => l.extra)
+        );
+        const targetWord = !englishHasExtras ? host.querySelector(`.mt-word[data-index="${practice.index}"]`) : null;
+        const currentLine = targetWord ? Array.prototype.indexOf.call(host.children, targetWord.parentElement) : -1;
+        if (targetWord && currentLine >= 0 && currentLine < shiftAt) {
+            const lo = Math.min(packedView.renderedIndex, practice.index);
+            const hi = Math.max(packedView.renderedIndex, practice.index);
+            for (let idx = lo; idx <= hi; idx++) {
+                const existing = host.querySelector(`.mt-word[data-index="${idx}"]`);
+                if (existing) existing.replaceWith(makeWord(idx));
+            }
+            applyPracticeRuby(host, roomForRuby, ruby_gap, currentLine >= 1);
+            alignPracticeRuby(host);
+            packedView.renderedIndex = practice.index;
+            renderStrokeTip();
+            syncPromptPrecache();
+            return;
+        }
+    }
+
     const indexes = [];
     const last = parked
         ? practice.phrases.length
@@ -179,19 +233,18 @@ function drawMaterial() {
         ? (layout === "hidden" ? Math.max(0, practice.phrases.length - 1) : practice.lineStart)
         : (layout === "hidden" ? practice.index : practice.lineStart);
     for (let i = first; i < last; i++) indexes.push(i);
-    const packed = packWordLines(host, indexes, english ? makeEnglishWord : (index) => makePracticeWord(index, split, bad), limit > 1);
+    const packed = packWordLines(host, indexes, makeWord, multiline);
     let currentLine = 0;
     packed.forEach((line, index) => {
         if (line.some((word) => Number(word.dataset.index) === practice.index)) currentLine = index;
     });
-    const multiline = limit > 1;
-    const shiftAt = multiline ? 2 : 1;
     const anchorIndex = multiline ? currentLine - 1 : currentLine;
     if (!parked && currentLine >= shiftAt && !host.dataset.clipping) {
         const anchor = packed[anchorIndex];
         const nextStart = anchor ? Number(anchor[0].dataset.index) : NaN;
         if (Number.isInteger(nextStart) && nextStart > practice.lineStart) {
             practice.lineStart = nextStart;
+            packedView = null;
             host.dataset.clipping = "1";
             drawMaterial();
             delete host.dataset.clipping;
@@ -207,6 +260,18 @@ function drawMaterial() {
         line.forEach((word) => row.append(word));
         host.append(row);
     });
+    packedView = !parked && layout !== "hidden" ? {
+        runRevision: practiceRunRevision,
+        phrases: practice.phrases,
+        phrasesLen: practice.phrases.length,
+        lineStart: practice.lineStart,
+        layout,
+        english,
+        summaryOpen: practice.summaryOpen,
+        hadExtras: english && !!host.querySelector(".mt-letter[data-extra]"),
+        width: host.clientWidth,
+        renderedIndex: practice.index,
+    } : null;
     alignPracticeRuby(host);
     renderStrokeTip();
     syncPromptPrecache();
@@ -283,11 +348,15 @@ function practiceRuby(highlight) {
 // Fitted to every character of the run, not the lines on screen, so no row moves as they scroll.
 let runCharacters = { phrases: null, length: 0, text: "" };
 let glyphHeightRatio = 1.2;
+let rubyFitKey = "";
 function applyPracticeRuby(host, enabled, space, hasLineAbove) {
     if (!enabled) {
-        host.style.removeProperty("--ruby-size");
-        host.style.setProperty("--ruby-drop", "0px");
-        rubyInset = 0;
+        if (rubyFitKey !== "off") {
+            host.style.removeProperty("--ruby-size");
+            host.style.setProperty("--ruby-drop", "0px");
+            rubyInset = 0;
+            rubyFitKey = "off";
+        }
         return;
     }
     const { phrases } = practice;
@@ -298,6 +367,9 @@ function applyPracticeRuby(host, enabled, space, hasLineAbove) {
     const lineHeight = parseFloat(style.lineHeight) || fontSize * 1.55;
     const rawGap = parseFloat(style.getPropertyValue("--line-gap"));
     const lineGap = Number.isFinite(rawGap) ? rawGap : .85;
+    const key = `${space}|${hasLineAbove ? 1 : 0}|${fontSize}|${lineHeight}|${lineGap}|${style.fontFamily}|${glyphHeightRatio}|${text}`;
+    if (key === rubyFitKey) return;
+    rubyFitKey = key;
     const boxGap = hasLineAbove ? lineHeight + lineGap * fontSize - glyphHeightRatio * fontSize : Infinity;
     const fit = fitRuby({
         space,
@@ -536,12 +608,16 @@ export function renderStrokeTip() {
     });
 }
 
+const setText = (el, text) => { if (el && el.textContent !== text) el.textContent = text; };
+const setHidden = (el, hidden) => { if (el && el.classList.contains("hidden") !== hidden) el.classList.toggle("hidden", hidden); };
+
 export function renderStats() {
     // English in simple steno, or a drill waiting for Plover's link.
     const badge = document.getElementById("practiceNoRaw"), simple = englishLive() && englishText.kind === "steno_text";
     if (badge) {
-        badge.toggleAttribute("hidden", !simple && (qwertyTyping() || englishLive() || hasRawStenoStream() && !practice.noRawStroke));
-        badge.textContent = simple ? "Simple steno" : hasRawStenoStream() ? "No raw" : "Not linked";
+        const hideBadge = !simple && (qwertyTyping() || englishLive() || hasRawStenoStream() && !practice.noRawStroke);
+        if (badge.hidden !== hideBadge) badge.hidden = hideBadge;
+        setText(badge, simple ? "Simple steno" : hasRawStenoStream() ? "No raw" : "Not linked");
     }
     const wpmEl = document.getElementById("practiceWpm");
     const accEl = document.getElementById("practiceAccuracy");
@@ -558,19 +634,20 @@ export function renderStats() {
         : `${pos} / ${practice.phrases.length}`;
     const wpmText = englishStats ? englishStats.wpm : speedReady() ? formatWpm(wordsPerMinute()) : "--";
     const accText = englishStats ? englishStats.accuracy : formatAccuracy(accuracyPct());
-    if (wpmEl) wpmEl.textContent = wpmText;
-    if (accEl) accEl.textContent = accText;
-    if (countEl) countEl.textContent = countText;
-    if (barCount) barCount.textContent = countText;
-    if (barWpm) barWpm.textContent = wpmText;
-    if (barAcc) barAcc.textContent = accText;
-    if (titleEl) titleEl.textContent = practice.lessonTitle || "Practice";
-    if (barTitle) barTitle.textContent = practice.lessonTitle || "Practice";
+    const titleText = practice.lessonTitle || "Practice";
+    setText(wpmEl, wpmText);
+    setText(accEl, accText);
+    setText(countEl, countText);
+    setText(barCount, countText);
+    setText(barWpm, wpmText);
+    setText(barAcc, accText);
+    setText(titleEl, titleText);
+    setText(barTitle, titleText);
     renderLessonSteps();
     const showScores = getZone("app.view").live_scores;
     const editorOpen = !document.getElementById("customLessonPage")?.classList.contains("hidden");
-    document.getElementById("practiceScores")?.classList.toggle("hidden", !showScores || editorOpen);
-    document.querySelector(".practice-bar-metrics")?.classList.toggle("hidden", !showScores);
+    setHidden(document.getElementById("practiceScores"), !showScores || editorOpen);
+    setHidden(document.querySelector(".practice-bar-metrics"), !showScores);
     if (!englishStats) tickTimeLimit();
     syncVoiceLock();
 }
@@ -590,9 +667,11 @@ export function renderSpeakToggle() {
 // Prev and next step through the lesson's group; each dims at its end of the list.
 export function renderLessonSteps() {
     const prev = document.getElementById("practicePrevBtn");
-    if (prev) prev.disabled = !libraryNeighbor(-1);
+    const prevDisabled = !libraryNeighbor(-1);
+    if (prev && prev.disabled !== prevDisabled) prev.disabled = prevDisabled;
     const next = document.getElementById("practiceNextBtn");
-    if (next) next.disabled = !libraryNeighbor(1);
+    const nextDisabled = !libraryNeighbor(1);
+    if (next && next.disabled !== nextDisabled) next.disabled = nextDisabled;
 }
 
 // One English word: Book's comparison per letter, typed extras after it.

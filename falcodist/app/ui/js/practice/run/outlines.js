@@ -97,6 +97,10 @@ export function resetStrokePath() {
 export const writtenSoFar = () => practice.partialCarets.at(-1) || 0;
 
 const caretMaps = new CaretMaps();
+/** Pre-builds the active theory's caret mapper ahead of the first partial stroke. */
+export function warmPracticeCaretMaps(theory = getTheory()) {
+    caretMaps.warm(theory);
+}
 /** A word's caret maps, from its own outlines, the one being followed first. */
 function mapsFor(word, outlines) {
     const generation = getStenoDictionarySnapshot()?.generation;

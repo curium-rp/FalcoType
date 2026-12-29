@@ -180,7 +180,15 @@ class ReplayTextErrors {
                 }
             }
             const value = errorText(sample, model, chars, offset, comparison);
-            if (!deferred && !skipped && value.actual === value.expected) for (const entry of group.open) {
+            let corrected = value.actual === value.expected;
+            if (!corrected && wordAligned(model.inputKind) && comparison) {
+                const from = Math.max(0, sample.word_start - offset), to = sample.word_end - offset;
+                if (to > from) {
+                    corrected = true;
+                    for (let j = from; j < to; j++) if (comparison.cells[j]?.state !== "correct" || comparison.cells[j]?.extra) { corrected = false; break; }
+                }
+            }
+            if (!deferred && !skipped && corrected) for (const entry of group.open) {
                 if (entry.value.id >= event.id) continue;
                 entry.value.corrected_by = event.id; group.open.delete(entry); changed.add(entry);
             }
@@ -527,13 +535,17 @@ export function renderBookReplayContent(host, projection) {
     if (target.content_limited) article.dataset.contentFallback = "true";
     article.append(context(material?.context_after)); host.append(style, article);
     const appearance = material?.appearance || {};
+    const resolvedFontFamily = typeof globalThis.__lrResolveFontStack === "function"
+        ? globalThis.__lrResolveFontStack(appearance.font_family || "Georgia")
+        : (appearance.font_family || "Georgia");
     article.style.setProperty("--reader-text-indent", `${appearance.text_indent_size ?? 1.1}em`);
     for (const [key, value] of Object.entries(appearance)) if (APPEARANCE.includes(key) && !["text_indent", "text_indent_size", "indent_mode", "hyphenation", "ruby_gap"].includes(key)) {
         const suffix = key === "font_size" ? "px" : key === "paragraph_spacing" ? "em" : "";
-        article.style.setProperty(`--reader-${key.replaceAll("_", "-")}`, `${value}${suffix}`);
+        const resolved = key === "font_family" ? resolvedFontFamily : `${value}${suffix}`;
+        article.style.setProperty(`--reader-${key.replaceAll("_", "-")}`, resolved);
     }
     article.style.hyphens = appearance.hyphenation ? "auto" : "none";
-    article.style.fontFamily = appearance.font_family || "Georgia";
+    article.style.fontFamily = resolvedFontFamily;
     article.style.fontSize = `${appearance.font_size || 26}px`;
     article.style.lineHeight = `calc(${appearance.line_height || 1} + var(--line-gap))`;
     article.style.fontWeight = String(appearance.font_weight || 400);
@@ -574,7 +586,7 @@ export function renderBookReplayContent(host, projection) {
     });
     const inputMode = projection.input_mode || projection.current.edit?.source || "unknown";
     article.dataset.inputMode = inputMode;
-    const view = inputMode === "steno" ? paintStenoReplay(host, article, spans, projection.current, appearance.ruby_gap) :
+    const view = inputMode === "steno" && !wordAligned(kind) ? paintStenoReplay(host, article, spans, projection.current, appearance.ruby_gap) :
         (paintQwertyReplay(unit, spans, projection), { layout() {}, dispose() {} });
     const result = { article, unit, spans, layout: view.layout, dispose() {
         view.dispose();

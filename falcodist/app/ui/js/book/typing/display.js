@@ -142,11 +142,13 @@ export function cancel(ctx, stopClock = true) {
     if (stopClock) { clearInterval(ctx.clock); ctx.clock = null; }
 }
 
+const setText = (el, text) => { if (el && el.textContent !== text) el.textContent = text; };
+
 export function metrics(ctx) {
     if (!ctx.run) {
-        if (ctx.getEl("Wpm")) ctx.getEl("Wpm").textContent = "0";
-        if (ctx.getEl("Accuracy")) ctx.getEl("Accuracy").textContent = "100%";
-        if (ctx.getEl("Count")) ctx.getEl("Count").textContent = formatTime(ctx.duration);
+        setText(ctx.getEl("Wpm"), "0");
+        setText(ctx.getEl("Accuracy"), "100%");
+        setText(ctx.getEl("Count"), formatTime(ctx.duration));
         return;
     }
     ctx.recording?.clock(ctx.run, performance.now(), Date.now());
@@ -157,12 +159,9 @@ export function metrics(ctx) {
         (ctx.run.target.length - ctx.run.prefix) * typedMs / typedChars < NEAR_END_MS);
     if (near !== ctx.nearEnd) { ctx.nearEnd = near; syncPractice(ctx); }
     const summary = ctx.run.summary(performance.now());
-    const wpmEl = ctx.getEl("Wpm");
-    const accEl = ctx.getEl("Accuracy");
-    const countEl = ctx.getEl("Count");
-    if (wpmEl) wpmEl.textContent = formatWpm(summary.wpm);
-    if (accEl) accEl.textContent = formatAccuracy(summary.accuracy);
-    if (countEl) countEl.textContent = ctx.run.mode === "time" ? formatTime(Math.max(0, ctx.run.limit - summary.elapsed_ms)) : `${formatTime(summary.elapsed_ms)} ↑`;
+    setText(ctx.getEl("Wpm"), formatWpm(summary.wpm));
+    setText(ctx.getEl("Accuracy"), formatAccuracy(summary.accuracy));
+    setText(ctx.getEl("Count"), ctx.run.mode === "time" ? formatTime(Math.max(0, ctx.run.limit - summary.elapsed_ms)) : `${formatTime(summary.elapsed_ms)} ↑`);
 }
 
 // The History record keeps its own key names.

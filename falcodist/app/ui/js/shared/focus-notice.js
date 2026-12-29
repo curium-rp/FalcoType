@@ -5,25 +5,24 @@
 import { getEngineMode, hasRawStenoStream, isWindowActive, registerFocusNoticeGate } from "../steno-app/steno-engine.js";
 import { getDictionaryAvailability } from "../steno-app/steno-dict.js";
 import { openLayoutModal } from "../settings/layout-settings.js";
+import { hasStageCoverOpen, hasWatchPanelOpen, isElementVisible, TEXT_INPUT_SELECTOR } from "../core/overlays.js";
 
 // A short visit to a bar or menu and straight back should not flash the text.
 const AWAY_MS = 1000;
 // Leaving the window is unambiguous, so it shows almost at once.
 const WINDOW_MS = 150;
 
-const visible = node => !!node && !node.hidden && node.getClientRects().length > 0;
+const visible = isElementVisible;
 
 // Topbar menus, the Settings float menu, the Settings Search palette and the settings
 // drawers are used while watching the text, so it stays sharp while one is open.
-const PANELS = ".menubar-item.open, #settingsMenuTrigger.open, #typoFloatMenu.open, .voice-settings-drawer.open, #studyModeDrawer, #paperTapeQuickSettings, #settingsPalette:not([hidden])";
-const panelOpen = () => [...document.querySelectorAll(PANELS)].some(visible);
+const panelOpen = hasWatchPanelOpen;
 
 // The notice is about typing, so it only shows while a run can take text: a
 // finished run (Practice disables its input; English and Book results, loading,
-// countdown and pause make it read-only) or a modal on top (a result, History)
-// has nothing to come back to.
-const typable = input => !input.disabled && !input.readOnly &&
-    ![...document.querySelectorAll('[aria-modal="true"]')].some(visible);
+// countdown and pause make it read-only) or a modal on top (a result, History,
+// Curriculum, Custom Lesson, Lapwing Book) has nothing to come back to.
+const typable = input => !input.disabled && !input.readOnly && !hasStageCoverOpen();
 const MODES = [
     { input: "practiceInput", surface: "practiceWords", bar: "stenoSettingsBar",
         live: surface => document.body.classList.contains("practice-mode") && !document.body.classList.contains("book-practice-mode") &&
@@ -125,7 +124,7 @@ export function initFocusNotice() {
     // type into, so the lesson takes it back.
     // A modal opened from the panel keeps it (History, keyboard layout).
     const stranded = () => {
-        if ([...document.querySelectorAll('[aria-modal="true"]')].some(visible)) return false;
+        if (hasStageCoverOpen()) return false;
         const focused = document.activeElement;
         return !focused || focused === document.body || !visible(focused) ||
             !!focused.closest('button, [role="button"], .voice-settings-drawer:not(.open)');
@@ -198,7 +197,7 @@ export function initFocusNotice() {
     const inOtherControl = (allowed = null) => {
         const focused = document.activeElement;
         if (!focused || focused === document.body || focused === allowed) return false;
-        return !!focused.closest?.('input, textarea, select, [contenteditable]:not([contenteditable="false"]), [role="dialog"], [role="menu"]');
+        return !!focused.closest?.(`${TEXT_INPUT_SELECTOR}, [role="dialog"], [role="menu"]`);
     };
     const canReclaim = () => {
         if (!shown || shownDict || !isWindowActive() || panelOpen()) return false;

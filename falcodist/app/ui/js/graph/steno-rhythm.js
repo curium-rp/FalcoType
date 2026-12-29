@@ -114,15 +114,17 @@ export class StenoRhythm {
         this.kept.push({ key, at, segment });
         if (this.kept.length > UNDO_REACH * 2) this.settle(this.kept.length - UNDO_REACH);
     }
-    // Stroke `key` was an Undo: it and the stroke it took back leave the kept
-    // chain, so the next kept stroke measures from the one before them.
-    undo(key) {
+    // Stroke `key` was an Undo: it and (when it actually undid something) the
+    // stroke it took back leave the kept chain, so the next kept stroke measures
+    // from the one before them.
+    undo(key, { removePrevious = true } = {}) {
         if (key && this.undone.has(key)) return;
         if (key) { this.undone.add(key); if (this.undone.size > SEEN_LIMIT) this.undone.delete(this.undone.values().next().value); }
         this.undos++;
         const at = key ? this.kept.findLastIndex(row => row.key === key) : -1;
         if (at < 0) return;
-        this.kept.splice(Math.max(0, at - 1), at > 0 ? 2 : 1);
+        if (removePrevious && at > 0) this.kept.splice(at - 1, 2);
+        else this.kept.splice(at, 1);
     }
     settle(count) {
         const rows = this.kept.splice(0, count);

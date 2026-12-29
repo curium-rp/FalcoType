@@ -1,4 +1,5 @@
 import { showToast, renderIcons } from "../core/ui.js";
+import { hasBlockingOverlay, isTextInputElement } from "../core/overlays.js";
 import { replayTapeRows, mountReplayTape } from "./practice-result-tape.js";
 import { recordingFrames, recordingMisses } from "./practice-recording.js";
 import { buildPracticeMetrics } from "./practice-metrics.js";
@@ -22,6 +23,7 @@ import {
     playPlayback,
     pausePlayback,
     stepFrame,
+    setReplaySpeed,
     setReplayViewKind,
     isGraphDragging,
     teardownReplay,
@@ -126,7 +128,7 @@ function wireResultModal() {
     document.querySelectorAll("[data-result-speed]").forEach((button) => {
         button.addEventListener("click", () => {
             if (!resultState.active) return;
-            resultState.active.speed = Number(button.dataset.resultSpeed) || 1;
+            setReplaySpeed(button.dataset.resultSpeed);
             paintResult();
         });
     });
@@ -138,11 +140,13 @@ function wireResultModal() {
     });
     document.addEventListener("keydown", (event) => {
         const active = resultState.active;
-        if (!active) return;
+        if (!active || event.defaultPrevented) return;
+        const modal = document.getElementById("practiceResultModal");
+        if (hasBlockingOverlay({ exclude: [modal, document.getElementById("historyModal")], includeMenus: true })) return;
         if (["ArrowLeft", "ArrowRight"].includes(event.key)) {
             const page = event.key === "ArrowRight" ? "replay" : "summary";
-            if (event.defaultPrevented || event.repeat || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey
-                || event.target?.closest?.('input, textarea, select, [contenteditable]:not([contenteditable="false"])')
+            if (event.repeat || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey
+                || isTextInputElement(event.target)
                 || page === active.page) return;
             if (setResultPage(page)) {
                 event.preventDefault();

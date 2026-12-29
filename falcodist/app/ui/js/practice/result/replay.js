@@ -1,4 +1,5 @@
 import { renderIcons } from "../../core/ui.js";
+import { ReplayClock } from "../../shared/replay-clock.js";
 import { renderReplayBoard } from "../../steno-app/steno-board.js";
 import { SessionGraph } from "../../graph/session-graph.js";
 import { practiceGraphModel } from "../practice-graph.js";
@@ -8,6 +9,14 @@ import { resultState, setText } from "./result-state.js";
 let replayView = "tape";
 // The result's graph is the shared session graph, as Book's, on the dark card.
 let graphView = null;
+let pauseGuardsWired = false;
+
+function wireReplayPauseGuards() {
+    if (pauseGuardsWired || typeof document === "undefined") return;
+    pauseGuardsWired = true;
+    document.addEventListener("visibilitychange", () => { if (document.hidden) pausePlayback(); });
+    window.addEventListener("blur", () => pausePlayback());
+}
 
 export function isGraphDragging() {
     return !!graphView?.drag?.moved;
@@ -58,7 +67,13 @@ function resultGraph() {
     if (graphView || !host) return graphView;
     graphView = new SessionGraph(host, { surface: "card", title: "Lesson graph", describe: describePractice,
         // Hovering shows that moment on the tape; leaving puts the replay back.
-        inspect: item => { const active = resultState.active; if (active && !active.playing) paintReplayView(item.error?.event || item.event); },
+        inspect: item => {
+            const active = resultState.active;
+            if (active && !active.playing) {
+                active.tape?.wake();
+                paintReplayView(item.error?.event || item.event);
+            }
+        },
         restore: () => { const active = resultState.active; if (active && !active.playing) paintReplayView(active.session.playback[active.frame], false); },
         seek: (time, id, error, info) => seekFromGraph(time, error, info),
         play: () => { const active = resultState.active; if (active) active.playing ? pausePlayback() : playPlayback(); } });
@@ -113,6 +128,7 @@ export function pausePlayback() {
     if (!active) return;
     const wasPlaying = active.playing;
     active.playing = false;
+    active.clock?.pause(performance.now());
     if (active.raf) cancelAnimationFrame(active.raf);
     active.raf = 0;
     if (!wasPlaying) return;
@@ -318,31 +334,45 @@ export function clearInspection() {
     graphView?.clearInspection(false);
 }
 
+export function setReplaySpeed(speed) {
+    const active = resultState.active;
+    if (!active) return;
+    const next = Number(speed) || 1;
+    active.speed = next;
+    active.clock?.rate(next, performance.now());
+}
+
 export function playPlayback() {
     const active = resultState.active;
     if (!active) return;
     const frames = active.session.playback || [];
     if (!frames.length) return;
+    wireReplayPauseGuards();
     flushPendingSeek();
     clearInspection();
     setResultPage("replay", false);
     pausePlayback();
-    active.playing = true;
+    const duration = Math.max(0, Number(active.session.elapsed_ms) || 0);
+    const replayClock = active.clock = new ReplayClock(duration, [0.5, 1, 1.5, 2, 3, 4]);
+    const scrub = document.getElementById("practiceResultScrub");
+    const startMs = Number(scrub?.value) || 0;
+    replayClock.seek(startMs >= duration ? 0 : startMs);
+    const nowStart = performance.now();
+    replayClock.rate(active.speed, nowStart);
+    replayClock.play(nowStart);
+    active.playing = replayClock.playing;
+    if (!active.playing) return;
     const play = document.getElementById("practiceResultPlay");
     if (play) { play.innerHTML = '<i data-lucide="pause"></i>'; play.title = "Pause"; renderIcons(); }
-    const scrub = document.getElementById("practiceResultScrub");
-    let position = Number(scrub?.value) || 0;
-    if (position >= active.session.elapsed_ms) { position = 0; active.frame = -1; paintFrame(null); }
+    if (replayClock.position === 0) { active.frame = -1; paintFrame(null); }
     else paintFrame(frames[active.frame]);
-    let previous = performance.now();
     const owner = active;
     const loop = (now) => {
         if (resultState.active !== owner || !active.playing) return;
-        const ms = position + (now - previous) * active.speed;
-        position = ms;
-        previous = now;
-        if (ms >= (Number(active.session.elapsed_ms) || 0)) {
-            seekPlayback(active.session.elapsed_ms);
+        if (Number.isFinite(active.speed) && active.speed > 0 && replayClock.speed !== active.speed) replayClock.speed = active.speed;
+        const ms = replayClock.sample(now);
+        if (!replayClock.playing || ms >= duration) {
+            seekPlayback(duration);
             pausePlayback();
             return;
         }

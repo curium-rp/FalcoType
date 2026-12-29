@@ -294,9 +294,9 @@ function ensureCurriculumMenu() {
     hideCurriculumMenu();
   });
   document.addEventListener("keydown", (event) => {
-    if (event.key === "Escape" && !curriculumMenu.classList.contains("hidden")) {
+    if (event.key === "Escape" && !event.defaultPrevented && !curriculumMenu.classList.contains("hidden")) {
       event.preventDefault();
-      event.stopPropagation();
+      event.stopImmediatePropagation();
       hideCurriculumMenu({ restoreFocus: true });
     }
   }, true);

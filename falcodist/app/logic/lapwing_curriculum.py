@@ -10,38 +10,16 @@ import sqlite3
 from contextlib import closing
 from pathlib import Path
 from typing import Any, Dict, List, Optional
+from uuid import uuid4
 
 from ..config import practice_dir
+from .practice_group_store import connect_group, insert_ordered_group, safe_stem
 
 BUNDLE_PATH = Path(__file__).resolve().parent.parent / "curriculum" / "lapwing.sqlite"
 
-_UNSAFE = '<>:"/\\|?*'
-_RESERVED = {
-    "CON", "PRN", "AUX", "NUL",
-    "COM1", "COM2", "COM3", "COM4", "COM5", "COM6", "COM7", "COM8", "COM9",
-    "LPT1", "LPT2", "LPT3", "LPT4", "LPT5", "LPT6", "LPT7", "LPT8", "LPT9",
-}
-
-
-def safe_stem(name: str) -> str:
-    text = str(name or "").strip()
-    cleaned = []
-    for ch in text:
-        if ch in _UNSAFE or ord(ch) < 32:
-            cleaned.append("_")
-        else:
-            cleaned.append(ch)
-    stem = "".join(cleaned).rstrip(" .")
-    if not stem:
-        stem = "unnamed_group"
-    head = stem.split(".")[0].upper()
-    if head in _RESERVED:
-        stem = f"_{stem}"
-    return stem[:120]
-
 
 def _bundle() -> sqlite3.Connection:
-    return sqlite3.connect(f"file:{BUNDLE_PATH.as_posix()}?mode=ro", uri=True)
+    return sqlite3.connect(f"{BUNDLE_PATH.resolve().as_uri()}?mode=ro", uri=True)
 
 
 def get_lapwing_manifest() -> Dict[str, Any]:
@@ -70,14 +48,14 @@ def get_lapwing_catalog() -> List[Dict[str, Any]]:
     manifest = get_lapwing_manifest()
     chapters = manifest.get("chapters", [])
     practice_dir.mkdir(parents=True, exist_ok=True)
-    
+
     catalog = []
     for ch in chapters:
         group_name = ch["group_name"]
         db_stem = safe_stem(group_name)
         db_path = practice_dir / f"{db_stem}.db"
         is_loaded = db_path.is_file()
-        
+
         catalog.append({
             "chapter_num": ch["chapter_num"],
             "title": ch["title"],
@@ -91,10 +69,10 @@ def get_lapwing_catalog() -> List[Dict[str, Any]]:
     return catalog
 
 
-def find_chapter_in_manifest(identifier: Any) -> Optional[Dict[str, Any]]:
-    manifest = get_lapwing_manifest()
+def _match_chapter(manifest: Dict[str, Any], identifier: Any) -> Optional[Dict[str, Any]]:
     target_str = str(identifier or "").strip().lower()
-    
+    if not target_str:
+        return None
     for ch in manifest.get("chapters", []):
         if str(ch.get("chapter_num")) == target_str:
             return ch
@@ -107,107 +85,88 @@ def find_chapter_in_manifest(identifier: Any) -> Optional[Dict[str, Any]]:
     return None
 
 
+def find_chapter_in_manifest(identifier: Any) -> Optional[Dict[str, Any]]:
+    return _match_chapter(get_lapwing_manifest(), identifier)
+
+
 def drill_strokes(chapter_num: int, position: int) -> Dict[str, str]:
     """One drill's word -> outline map, in drill order (a repeated word keeps its last outline)."""
     with closing(_bundle()) as conn:
         return dict(conn.execute("SELECT word, outline FROM words WHERE chapter_num = ? AND drill = ? ORDER BY row", (chapter_num, position)))
 
 
-def _ensure_schema(conn: sqlite3.Connection) -> None:
-    conn.execute("CREATE TABLE IF NOT EXISTS groups (name TEXT NOT NULL)")
-    conn.execute(
-        """
-        CREATE TABLE IF NOT EXISTS lessons (
-            position INTEGER NOT NULL,
-            name TEXT NOT NULL UNIQUE,
-            strokes TEXT NOT NULL,
-            status TEXT NOT NULL DEFAULT 'in_list'
-        )
-        """
-    )
-
-
-def _order_path() -> Path:
-    return practice_dir / "groups_order.json"
-
-
-def _load_group_order() -> List[str]:
-    path = _order_path()
-    if not path.is_file():
-        return []
-    try:
-        data = json.loads(path.read_text(encoding="utf-8"))
-        return data if isinstance(data, list) else []
-    except Exception:
-        return []
-
-
-def _save_group_order(names: List[str]) -> None:
-    practice_dir.mkdir(parents=True, exist_ok=True)
-    _order_path().write_text(
-        json.dumps(names, ensure_ascii=False, indent=2),
-        encoding="utf-8",
-    )
-
-
-def load_chapter_to_sqlite(identifier: Any, overwrite: bool = False) -> Dict[str, Any]:
-    chapter = find_chapter_in_manifest(identifier)
+def load_chapter_to_sqlite(
+    identifier: Any, overwrite: bool = False, reset_status: bool = False
+) -> Dict[str, Any]:
+    manifest = get_lapwing_manifest()
+    chapter = _match_chapter(manifest, identifier)
     if not chapter:
         raise ValueError(f"Chapter '{identifier}' not found in Lapwing manifest")
-    
+
+    chapter_order = [ch["group_name"] for ch in manifest.get("chapters", [])]
     group_name = chapter["group_name"]
     db_stem = safe_stem(group_name)
     db_path = practice_dir / f"{db_stem}.db"
     practice_dir.mkdir(parents=True, exist_ok=True)
-    
+
     if db_path.is_file() and not overwrite:
-        # Already materialized
+        insert_ordered_group(practice_dir, group_name, chapter_order)
         return {
             "status": "exists",
             "group_name": group_name,
             "db_path": str(db_path),
             "chapter_num": chapter["chapter_num"],
         }
-    
+
     drills = chapter.get("drills", [])
     total_words = 0
     lessons_written = 0
-    
-    with closing(sqlite3.connect(db_path)) as conn, conn:
-        _ensure_schema(conn)
-        
+    bundled_names = set()
+
+    with connect_group(db_path) as conn:
         row = conn.execute("SELECT name FROM groups LIMIT 1").fetchone()
         if not row:
-            conn.execute("INSERT INTO groups (name) VALUES (?)", (group_name,))
+            conn.execute("INSERT INTO groups (name, history_id) VALUES (?, ?)", (group_name, str(uuid4())))
         else:
             conn.execute("UPDATE groups SET name = ?", (group_name,))
-            
-        for drill in drills:
-            pos = drill.get("position", lessons_written)
-            name = drill.get("name", f"Lesson {pos + 1}")
-            strokes = drill_strokes(chapter["chapter_num"], pos)
+
+        for lesson_pos, drill in enumerate(drills, start=1):
+            bundle_pos = drill["position"]
+            name = drill.get("name", f"Lesson {lesson_pos}")
+            bundled_names.add(name)
+            strokes = drill_strokes(chapter["chapter_num"], bundle_pos)
             total_words += len(strokes)
             strokes_json = json.dumps(strokes, ensure_ascii=False)
-            
-            conn.execute(
-                """
-                INSERT INTO lessons (position, name, strokes, status)
-                VALUES (?, ?, ?, 'in_list')
-                ON CONFLICT(name) DO UPDATE SET
-                    position = excluded.position,
-                    strokes = excluded.strokes,
-                    status = excluded.status
-                """,
-                (pos, name, strokes_json),
-            )
+
+            existing = conn.execute("SELECT 1 FROM lessons WHERE name = ?", (name,)).fetchone()
+            if existing:
+                if reset_status:
+                    conn.execute(
+                        "UPDATE lessons SET position = ?, strokes = ?, status = 'in_list' WHERE name = ?",
+                        (lesson_pos, strokes_json, name),
+                    )
+                else:
+                    conn.execute(
+                        "UPDATE lessons SET position = ?, strokes = ? WHERE name = ?",
+                        (lesson_pos, strokes_json, name),
+                    )
+            else:
+                conn.execute(
+                    "INSERT INTO lessons (position, name, strokes, status, history_id) VALUES (?, ?, ?, 'in_list', ?)",
+                    (lesson_pos, name, strokes_json, str(uuid4())),
+                )
             lessons_written += 1
-            
-    # Keep group in order list
-    current_order = _load_group_order()
-    if group_name not in current_order:
-        current_order.append(group_name)
-        _save_group_order(current_order)
-        
+
+        extra_names = [
+            r[0]
+            for r in conn.execute("SELECT name FROM lessons ORDER BY position, name").fetchall()
+            if r[0] not in bundled_names
+        ]
+        for extra_pos, extra_name in enumerate(extra_names, start=len(drills) + 1):
+            conn.execute("UPDATE lessons SET position = ? WHERE name = ?", (extra_pos, extra_name))
+
+    insert_ordered_group(practice_dir, group_name, chapter_order)
+
     return {
         "status": "created",
         "group_name": group_name,

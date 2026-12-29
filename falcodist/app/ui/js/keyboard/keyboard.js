@@ -23,7 +23,6 @@ export async function initNormalKeyboard() {
     const activeProfile = () => state.bookPractice ? "book" : "normal";
     const layoutMenu = document.getElementById("keyboardLayoutMenuTrigger")?.closest(".menubar-item");
     const live = () => document.body.classList.contains("practice-mode");
-    const focusInput = profile => document.getElementById(profile === "book" ? "bookPracticeInput" : "practiceInput")?.focus({ preventScroll: true });
     const notice = () => {
         const profile = activeProfile(), settings = getKeyboardSettings(profile);
         caps.hidden = !live() || !capsLock || !settings.caps_notice || settings.mode === "off" || keyboardVisual(profile) !== "qwerty";
@@ -156,11 +155,6 @@ export async function initNormalKeyboard() {
         const observer = new MutationObserver(() => { if (!layoutMenu.classList.contains("open")) { cancelKeyboardPreview("book"); cancelKeyboardPreview("normal"); } });
         observer.observe(layoutMenu, { attributes: true, attributeFilter: ["class"] }); observers.push(observer);
     }
-    listen(document, "keydown", event => {
-        if (event.key === "Escape" && layoutMenu?.classList.contains("open")) {
-            event.preventDefault(); event.stopImmediatePropagation(); closePanels(); focusInput(activeProfile());
-        }
-    }, true);
     disposeCurrent = () => {
         closePanels();
         disposed = true; listeners.forEach(remove => remove()); observers.forEach(observer => observer.disconnect());

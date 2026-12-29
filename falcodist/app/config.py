@@ -32,6 +32,7 @@ metadata_dir = userdata_dir / "metadata"
 log_dir = userdata_dir / "log"
 practice_dir = userdata_dir / "practice"
 history_dir = userdata_dir / "history"
+fonts_dir = userdata_dir / "fonts"
 
 # File paths
 # Every setting (logic/settings_store.py). Deleting it resets them all.
@@ -46,8 +47,10 @@ lapwing_book_db = base_dir / "curriculum" / "lapwing-book.sqlite"
 # Release identity. Bump APP_VERSION with each GitHub release; the tag must lead
 # with the same numbers ("v1.0", "v-1.0") for the update notice to compare.
 APP_NAME = "FalcoType"
-APP_VERSION = "1.1.1"
+APP_VERSION = "1.1.2"
 RELEASES_API = "https://api.github.com/repos/curium-rp/FalcoType/releases/latest"
+READER_REPO = "curium-rp/LocalReader-Plus"
+READER_PINNED_VERSION = "2.5"
 
 # Ensure directories exist
 try:
@@ -55,5 +58,6 @@ try:
     metadata_dir.mkdir(exist_ok=True)
     log_dir.mkdir(exist_ok=True)
     practice_dir.mkdir(exist_ok=True)
+    fonts_dir.mkdir(exist_ok=True)
 except Exception as e:
     print(f"[CRITICAL] Failed to create storage dirs: {e}")

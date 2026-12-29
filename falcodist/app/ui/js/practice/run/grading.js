@@ -391,11 +391,9 @@ function onTyped(value, fromStroke = false) {
 }
 
 export function onStenoStroke(event) {
-    if (!activeWindow()) return;
-    if (!englishLive() && !hasRawStenoStream() && document.body.classList.contains("practice-mode")) { drillLinkBlocked(); return; }
+    if (englishLive() || !activeWindow()) return;
+    if (!hasRawStenoStream() && document.body.classList.contains("practice-mode")) { drillLinkBlocked(); return; }
     caretActivity();
-    const layoutModal = document.getElementById("layoutSettingsModal");
-    if (layoutModal && !layoutModal.classList.contains("hidden")) return;
     if (practice.done || practice.summaryOpen || learnStopped() || !practice.phrases.length) return;
     if (practice.timeLimitMs && (practice.startTime !== null || practice.elapsedMs > 0) && elapsedNow() >= practice.timeLimitMs) {
         tickTimeLimit(); return;
@@ -409,10 +407,8 @@ export function onStenoStroke(event) {
 }
 
 export function onStenoWord(event) {
-    const layoutModal = document.getElementById("layoutSettingsModal");
-    if (layoutModal && !layoutModal.classList.contains("hidden")) return;
+    if (englishLive() || !activeWindow()) return;
     if (practice.done || practice.summaryOpen || !practice.phrases.length) return;
-    if (!activeWindow()) return;
     if (document.activeElement && document.activeElement.tagName === "BUTTON") {
         document.activeElement.blur();
     }

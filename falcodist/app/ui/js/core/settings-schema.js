@@ -585,6 +585,7 @@ export const SETTINGS = {
       "skip_words": true,
       "cursor_style": "default",
       "cursor_smooth": "medium",
+      "cursor_blink": "solid",
       "case_sensitive": true,
       "space_match": "exact"
     },
@@ -604,6 +605,15 @@ export const SETTINGS = {
           "fast",
           "medium",
           "slow"
+        ]
+      },
+      "cursor_blink": {
+        "choices": [
+          "solid",
+          "blink",
+          "smooth",
+          "phase",
+          "expand"
         ]
       },
       "space_match": {
@@ -883,6 +893,7 @@ export const SETTINGS = {
       "skip_words": true,
       "cursor_style": "default",
       "cursor_smooth": "medium",
+      "cursor_blink": "solid",
       "launch_reader": true,
       "media": true,
       "auto_enter": false,
@@ -907,6 +918,15 @@ export const SETTINGS = {
           "fast",
           "medium",
           "slow"
+        ]
+      },
+      "cursor_blink": {
+        "choices": [
+          "solid",
+          "blink",
+          "smooth",
+          "phase",
+          "expand"
         ]
       },
       "punctuation": {

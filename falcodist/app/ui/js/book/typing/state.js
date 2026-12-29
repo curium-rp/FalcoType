@@ -6,6 +6,7 @@ import { isWindowActive } from "../../steno-app/steno-engine.js";
 import { checkpointStrokeBuffer } from "../../steno-app/steno-dict.js";
 import { isBookSameParagraph } from "../book-text.js";
 import { editingPolicy } from "../../shared/word-editing.js";
+import { typingOwnsInput } from "../../core/overlays.js";
 
 // stopped_early: stopped before its time or chunk target past the History cut-off; saved, marked stopped.
 export const SAVED_REASONS = ["time_limit", "chunk_end", "manual_stop", "book_end", "stopped_early"];
@@ -209,14 +210,7 @@ export function confirmState(ctx) {
 }
 
 export function inputOwned(ctx) {
-    if (!isWindowActive()) return false;
-    const focused = document.activeElement;
-    if (focused !== ctx.input && focused?.closest('input, textarea, select, [contenteditable]:not([contenteditable="false"])')) return false;
-    // Hardware events are document-wide. A dialog owns input even when it
-    // focuses a button or leaves the lesson's textarea focused underneath.
-    return ![...document.querySelectorAll('[role="dialog"], [id$="Modal"], .voice-settings-drawer.open, .study-mode-drawer:not(.hidden)')]
-        .some(dialog => !dialog.hidden && !dialog.inert && !dialog.classList.contains("hidden") &&
-            dialog.getAttribute("aria-hidden") !== "true" && dialog.getClientRects().length > 0);
+    return typingOwnsInput(ctx.input, isWindowActive());
 }
 
 export function canAcceptInput(ctx) {

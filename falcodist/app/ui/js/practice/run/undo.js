@@ -8,7 +8,7 @@ import { closePracticeResult } from "../practice-result.js";
 import { wordLocked } from "../../shared/word-editing.js";
 import { retainErrorRevealOnUndo } from "../../steno/key-highlights.js";
 import { recordPracticeEvent, recordingHead, rememberRecordedMistake } from "../practice-recording.js";
-import { practice, learnStopped, feedback, currentPhrase, finalTextChars, addLetters, prepareRecording } from "./run-state.js";
+import { practice, englishLive, learnStopped, feedback, currentPhrase, finalTextChars, addLetters, prepareRecording } from "./run-state.js";
 import { expectedOutline, resetStrokePath } from "./outlines.js";
 import { editing, drillLinkBlocked } from "./grading.js";
 import { syncLearningQueue } from "./session.js";
@@ -192,16 +192,18 @@ function clearCurrentWord({ errorRevealed = false } = {}) {
  *   already clean, the practice steps back to the previous word.
  */
 export function executeStenoUndo(options = {}) {
-    if (practice.historyOpen) return;
-    if (practice.done || practice.summaryOpen) return;
+    if (practice.historyOpen) return false;
+    if (practice.done || practice.summaryOpen) return false;
     prepareRecording();
     const context = { attemptId: practice.attemptIds[practice.index], phrase: currentPhrase(), expected: expectedOutline(practice.index) };
-    applyStenoUndo(options);
+    const undid = applyStenoUndo(options);
     recordPracticeEvent("undo", { ...context, seq: options.seq || 0, stroke: "*", accurate: true,
+        ...(undid ? {} : { noop: true }),
         physical: hasRawStenoStream(),
         rawKeys: options.rawKeys || [], strokeId: options.strokeId || 0,
         source: options.source || "keyboard", input_mode: getEngineMode(),
         toIndex: practice.index, actual: practice.actualText, step: practice.strokeStep });
+    return undid;
 }
 
 function canRewindToPreviousWord() {
@@ -224,7 +226,7 @@ export function canReopenWord(seq) {
 }
 
 function applyStenoUndo({ seq = 0 } = {}) {
-    if (learnStopped()) return;
+    if (learnStopped()) return false;
     // Real errors stay with their original attempt, outside the undo snapshot.
     const hadError = !!(practice.lastMiss || practice.missSeqs.length || practice.dirty);
     const hadStandingError = !!(practice.miss || practice.dirty);
@@ -253,11 +255,11 @@ function applyStenoUndo({ seq = 0 } = {}) {
     if (at >= 0) {
         if (undoKeepsWord(at)) {
             dismissRevealIfClean();
-            return;
+            return false;
         }
         rewindTo(at, { errorRevealed: nextRevealFor(stenoUndoStack[at].snap.index) });
         rememberCorrection();
-        return;
+        return true;
     }
     resetStrokeBuffer();
 
@@ -265,7 +267,7 @@ function applyStenoUndo({ seq = 0 } = {}) {
     if (!seq && latestUndo?.snap.autoSkip && latestUndo.snap.index < practice.index && !currentWordHasContent()) {
         rewindTo(stenoUndoStack.length - 1);
         rememberCorrection();
-        return;
+        return true;
     }
 
     if (currentWordHasContent()) {
@@ -275,27 +277,27 @@ function applyStenoUndo({ seq = 0 } = {}) {
         if (start >= 0) rewindTo(start, { errorRevealed: keepReveal });
         rememberCorrection();
         clearCurrentWord({ errorRevealed: keepReveal });
-        return;
+        return true;
     }
 
     if (!canRewindToPreviousWord()) {
         dismissRevealIfClean();
-        return;
+        return false;
     }
 
     for (let i = stenoUndoStack.length - 1; i >= 0; i--) {
         if (stenoUndoStack[i].snap.index < practice.index) {
             rewindTo(i);
             rememberCorrection();
-            return;
+            return true;
         }
     }
 
     if (practice.learn) {
         const point = learningUndoPoints[learningUndoPoints.length - 1];
-        if (point) restoreStenoUndo(point);
-        else dismissRevealIfClean();
-        return;
+        if (point) { restoreStenoUndo(point); return true; }
+        dismissRevealIfClean();
+        return false;
     }
     if (practice.index > 0 && practice.playbackLog.length > 0) {
         const row = practice.playbackLog[practice.playbackLog.length - 1];
@@ -310,16 +312,15 @@ function applyStenoUndo({ seq = 0 } = {}) {
         if (row.hinted) practice.hintCount = Math.max(0, practice.hintCount - 1);
         recordPracticeEvent("rewind", { head: row.id - 1, matchedChars: practice.matchedChars, finalChars: finalTextChars() });
         clearCurrentWord();
-        return;
+        return true;
     }
     dismissRevealIfClean();
+    return false;
 }
 
 export function onStenoUndo(event) {
-    const layoutModal = document.getElementById("layoutSettingsModal");
-    if (layoutModal && !layoutModal.classList.contains("hidden")) return;
+    if (englishLive() || !activeWindow()) return;
     if (practice.done || practice.summaryOpen || learnStopped() || !practice.phrases.length) return;
-    if (!activeWindow()) return;
     if (document.activeElement && document.activeElement.tagName === "BUTTON") {
         document.activeElement.blur();
     }
@@ -329,14 +330,15 @@ export function onStenoUndo(event) {
     }
     if (drillLinkBlocked()) return;
     const seq = event.detail?.seq || 0;
+    const undid = executeStenoUndo({ seq, source: event.detail?.source || "steno",
+        rawKeys: event.detail?.rawKeys, strokeId: event.detail?.strokeId });
     addTapeLine({
         outline: "*",
         word: "*",
         isMiss: false,
         isUndo: true,
+        noop: !undid,
         expected: "*",
         seq,
     });
-    executeStenoUndo({ seq, source: event.detail?.source || "steno",
-        rawKeys: event.detail?.rawKeys, strokeId: event.detail?.strokeId });
 }

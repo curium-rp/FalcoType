@@ -10,8 +10,9 @@ export function paintQwertyReplay(unit, spans, { current, feedback = [] }) {
     const chars = comparison.projected;
     spans.forEach((span, index) => {
         const cell = comparison.cells[index - target.offset];
-        span.classList.toggle("is-skipped", cell?.state === "skipped");
-        if (cell?.state === "wrong") span.dataset.bookInput = cell.text;
+        const settled = !!cell && !cell.pending;
+        span.classList.toggle("is-skipped", settled && cell.state === "skipped");
+        if (settled && cell.state === "wrong") span.dataset.bookInput = cell.text;
         if (feedback.some(word => index >= word.start && index < word.end)) span.classList.add("book-replay-error-dim");
     });
     paintQwertyExtras(unit, spans, comparison, target.offset);

@@ -7,6 +7,7 @@
 // ("show") keeps it open; unpinned ("auto") hides it as a run opens.
 import { state } from "../core/state.js";
 import { getZone, saveZone } from "../core/settings-zones.js";
+import { focusTypingInput } from "../core/overlays.js";
 import { closeTypoMenu, applyReaderTypography } from "../settings/typography.js";
 import { requestGeometrySync } from "../settings/reader-layout.js";
 
@@ -47,11 +48,6 @@ export function toggleSidebarMiniPopup(popup) {
   const willOpen = popup.classList.contains("hidden");
   closeSidebarMiniPopups();
   if (willOpen) popup.classList.remove("hidden");
-}
-
-function focusTypingInput() {
-  if (!practiceMode() || lapwingBookOpen()) return;
-  document.getElementById(state.bookPractice ? "bookPracticeInput" : "practiceInput")?.focus({ preventScroll: true });
 }
 
 // A class change that must not run the width transition.
@@ -328,14 +324,6 @@ export function initSidebar() {
       if (isSidebarPeeking()) { endPeek(); focusTypingInput(); }
       else toggleSidebar();
     };
-    collapseBtn.addEventListener("keydown", event => {
-      if (event.key === " " || event.key === "Spacebar" || event.key === "Enter") {
-        event.preventDefault();
-        event.stopPropagation();
-        collapseBtn.blur();
-        focusTypingInput();
-      }
-    });
   }
   const toggle = document.getElementById("topbarSidebarToggle");
   if (toggle) wirePeek(toggle);

@@ -43,11 +43,11 @@ def build(source: Path, target: Path = TARGET) -> None:
         for order, chapter in enumerate(manifest["chapters"]):
             num = chapter["chapter_num"]
             conn.execute("INSERT INTO chapters VALUES (?, ?, ?, ?)", (num, order, chapter["group_name"], chapter["title"]))
-            for drill in chapter["drills"]:
-                conn.execute("INSERT INTO drills VALUES (?, ?, ?, ?)", (num, drill["position"], drill["name"], drill["file"]))
+            for position, drill in enumerate(chapter["drills"], start=1):
+                conn.execute("INSERT INTO drills VALUES (?, ?, ?, ?)", (num, position, drill["name"], drill["file"]))
                 found = list(rows(source / drill["file"]))
                 conn.executemany("INSERT INTO words VALUES (?, ?, ?, ?, ?)",
-                                 ((num, drill["position"], index, word, outline) for index, (word, outline) in enumerate(found)))
+                                 ((num, position, index, word, outline) for index, (word, outline) in enumerate(found)))
                 total += len(found)
         conn.commit()
         conn.execute("VACUUM")

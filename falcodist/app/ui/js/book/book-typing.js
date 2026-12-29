@@ -4,7 +4,7 @@ import { getBookPracticeSettings } from "../settings/book-practice-preferences.j
 import { BookRenderer } from "./book-renderer.js";
 import { BookMediaView } from "./book-media-view.js";
 import { getTheory } from "../steno-app/steno-engine.js";
-import { ensureStenoDict, getStenoFormattingContext, setStenoFormatter } from "../steno-app/steno-dict.js";
+import { ensureStenoDict, getStenoFormattingContext, isDictReady, setStenoFormatter } from "../steno-app/steno-dict.js";
 import { bookStenoFormatter } from "../steno/format.js";
 import { BookOverlays } from "./feedback/book-overlays.js";
 import { BookChunkCursor } from "./book-chunks.js";
@@ -44,6 +44,10 @@ export function initBookTyping({ command, reportPractice, setStatus, waitForConn
     // each word's outlines as it shows them, and the caret reads the map of the
     // outline being typed when a chord's output doesn't place it (caret-position.js).
     ctx.caretMaps = new CaretMaps();
+    const warmBookCaretMaps = () => ctx.caretMaps.warm(getTheory());
+    if (isDictReady()) warmBookCaretMaps();
+    listen(document, "steno-dict-ready", warmBookCaretMaps);
+    listen(document, "steno-theory-changed", warmBookCaretMaps);
     ctx.mediaView = new BookMediaView(getEl("Canvas"));
     ctx.stenoInput = new BookStenoInput();
     ctx.chunks = new BookChunkCursor();
@@ -160,8 +164,11 @@ export function initBookTyping({ command, reportPractice, setStatus, waitForConn
         },
         // The paper tape's rows, for the debug window.
         debugTape() {
-            return { rows: ctx.overlays.model.rows.map(row => ({ id: row.id, outline: row.outline, word: row.word, note: row.note || "",
-                joined: row.joined || "", caret: row.caret || "", miss: !!row.isMiss, status: bookTapeStatus(row) })) };
+            return { rows: ctx.overlays.model.rows.map(row => {
+                const note = row.note || (!row.word && row.tags?.length ? row.tags.join(" · ") : "");
+                return { id: row.id, outline: row.outline, word: row.word, note, tags: row.tags || [],
+                    joined: row.joined || "", caret: row.caret || "", miss: !!row.isMiss, status: bookTapeStatus(row) };
+            }) };
         },
         acceptDebugSentence() { return acceptComplete(ctx, true); },
         holdDebugCadence() {

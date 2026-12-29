@@ -6,6 +6,7 @@ from ..logic.tts_owner import tts_owner
 from ..config import base_dir
 from ..logic.settings_store import read_zone, save as save_settings
 from ..logic.update_notice import pending_notice
+from ..logic.updater import updater as app_updater
 from ..models import ModelDownloadRequest, ModelSelectRequest, ModelDeleteRequest
 from typing import Optional
 from pathlib import Path
@@ -83,6 +84,58 @@ def get_update_notice():
     # Sync: the GitHub request runs in the threadpool. Covers FalcoType only; the
     # bundled Reader stays quiet and ships with FalcoType's own releases.
     return {"notice": pending_notice()}
+
+
+@router.get("/api/system/update/status")
+def get_update_status():
+    return app_updater.snapshot()
+
+
+@router.post("/api/system/update/check")
+def check_app_update():
+    try:
+        return app_updater.check_now(timeout=10.0)
+    except PermissionError as exc:
+        raise HTTPException(status_code=403, detail=str(exc)) from exc
+    except RuntimeError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+
+@router.post("/api/system/update/start")
+def start_app_update():
+    try:
+        return app_updater.start_update()
+    except PermissionError as exc:
+        raise HTTPException(status_code=403, detail=str(exc)) from exc
+    except RuntimeError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+
+@router.post("/api/system/update/deps")
+def start_deps_update():
+    try:
+        return app_updater.start_deps_update()
+    except PermissionError as exc:
+        raise HTTPException(status_code=403, detail=str(exc)) from exc
+    except RuntimeError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+
+@router.post("/api/system/update/restart")
+def restart_for_update():
+    try:
+        return app_updater.schedule_restart()
+    except PermissionError as exc:
+        raise HTTPException(status_code=403, detail=str(exc)) from exc
+    except RuntimeError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    except OSError as exc:
+        raise HTTPException(status_code=500, detail=f"Could not launch update helper: {exc}") from exc
+
+
+@router.post("/api/system/update/dismiss-result")
+def dismiss_update_result():
+    return app_updater.dismiss_last_result()
 
 
 # --- System Status Endpoints ---

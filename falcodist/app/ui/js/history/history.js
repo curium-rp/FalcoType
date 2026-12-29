@@ -1,5 +1,6 @@
 import { fetchJSON, fetchBlob } from "../core/api.js";
 import { renderIcons, showToast } from "../core/ui.js";
+import { hasBlockingOverlay } from "../core/overlays.js";
 import { formatAccuracy } from "../shared/run-metrics.js";
 import { formatPct, formatClock, openPracticeResult, flushHistoryWrites, historyDetailLabel } from "../practice/practice-result.js";
 import { setHistoryOpen, startMistakeDrill } from "../practice/practice.js";
@@ -228,8 +229,8 @@ const codeLabel = (row, domain) => {
 const numberText = value => Number.isFinite(value) ? String(Math.round(value * 10) / 10) : "—";
 const percentText = value => Number.isFinite(value) ? formatPct(value) : "—";
 
-// A Book-shaped text run (Book, or English on QWERTY): summary only, no review.
-const isTextRunRow = row => row.source === "book" || row.source === "english" && row.history_kind === "qwerty";
+// A Book-shaped text run (Book, or English on QWERTY / simple steno): summary only, no review.
+const isTextRunRow = row => row.source === "book" || (row.source === "english" && (row.history_kind === "qwerty" || !!row.english || row.recording_state === "summary_only"));
 
 // A run stopped before its target (saved past the History cut-off) shows the part
 // of the target it reached in red: 10:00 / 20:00, 50 / 100, or the chunk's name.
@@ -333,7 +334,8 @@ function sessionRow(row) {
             lesson.append(group);
         }
         if (isTextRunRow(row)) {
-            lesson.title = `${row.lessonTitle} · ${bookFinishLabel((row.book ?? row.english)?.finish_reason)}`;
+            const reason = (row.book ?? row.english)?.finish_reason;
+            if (reason) lesson.title = `${row.lessonTitle} · ${bookFinishLabel(reason)}`;
         }
         if (row.raw_flag === "NRS") {
             const tag = document.createElement("small");
@@ -758,7 +760,8 @@ export function mountHistoryUI() {
     });
     document.addEventListener("history-recordings-cleared", () => { if (isHistoryOpen()) refreshHistory(SCOPE.table).catch(report); });
     document.addEventListener("keydown", event => {
-        if (event.key !== "Escape" || !isHistoryOpen() || document.body.classList.contains("practice-result-open")) return;
+        if (event.key !== "Escape" || event.defaultPrevented || !isHistoryOpen()) return;
+        if (hasBlockingOverlay({ exclude: el("historyModal"), includeMenus: true, includeStageViews: false })) return;
         event.preventDefault();
         if (!el("historyMoreFilters").hidden) { setMoreFilters(false, true); return; }
         closeHistoryUI();
@@ -767,7 +770,7 @@ export function mountHistoryUI() {
         const kind = event.detail?.kind === "qwerty" ? "qwerty" : "steno";
         if (kind !== historyKind) switchKind(kind);
         requestedKind = kind;
-        if (kind === "steno") el("historyActivity").value = "book";
+        if (kind === "steno") el("historyActivity").value = event.detail?.source === "english" ? "english" : "book";
         el("historyMaster").value = ""; el("historyCohort").value = "all"; offset = 0;
         openHistoryUI().catch(report);
     });

@@ -1,6 +1,7 @@
 // The Practice stage around the run: shown or hidden, the clock, the voice
 // lock, prompt speech and the custom lesson page.
 import { state } from "../../core/state.js";
+import { typingOwnsInput } from "../../core/overlays.js";
 import { setSidebarDocked } from "../../shell/sidebar.js";
 import { speakPrompt, stopPromptSpeech, preCachePrompts, stopPromptPrecache } from "../../reader/tts.js";
 import { getZone } from "../../core/settings-zones.js";
@@ -15,24 +16,28 @@ import { renderStats } from "./view.js";
 
 export function activeWindow() {
     if (state.bookPractice || practice.historyOpen) return false;
-    const palette = document.getElementById("settingsPalette");
-    if (palette && !palette.hidden) return false;
+    let windowActive = true;
     try {
-        return typeof isWindowActive === "function" ? isWindowActive() : true;
+        windowActive = typeof isWindowActive === "function" ? isWindowActive() : true;
     } catch (e) {
-        return true;
+        windowActive = true;
     }
+    return typingOwnsInput(document.getElementById("practiceInput"), windowActive);
 }
 
+let barsTyping = null;
 export function setBarsTyping(typing) {
     const isTyping = !!typing;
-    document.getElementById("practiceBars")?.classList.toggle("is-typing", isTyping);
-    document.getElementById("practiceBookReturn")?.classList.toggle("is-typing", isTyping);
-    document.getElementById("voiceSettingsBtn")?.classList.toggle("is-typing", isTyping);
-    document.getElementById("practiceSettingsBtn")?.classList.toggle("is-typing", isTyping);
-    document.querySelectorAll(".voice-settings-button").forEach((btn) => {
-        btn.classList.toggle("is-typing", isTyping);
-    });
+    if (barsTyping !== isTyping) {
+        barsTyping = isTyping;
+        document.getElementById("practiceBars")?.classList.toggle("is-typing", isTyping);
+        document.getElementById("practiceBookReturn")?.classList.toggle("is-typing", isTyping);
+        document.getElementById("voiceSettingsBtn")?.classList.toggle("is-typing", isTyping);
+        document.getElementById("practiceSettingsBtn")?.classList.toggle("is-typing", isTyping);
+        document.querySelectorAll(".voice-settings-button").forEach((btn) => {
+            btn.classList.toggle("is-typing", isTyping);
+        });
+    }
     syncVoiceLock();
 }
 

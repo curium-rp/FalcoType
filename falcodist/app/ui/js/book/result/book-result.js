@@ -7,29 +7,15 @@ import { markWordBoundary } from "../../steno-app/steno-dict.js";
 import { isWindowActive, registerStenoResultInput } from "../../steno-app/steno-engine.js";
 import { BookResultTitle, bookResultMetadata, createBookSummary, paintBookSummary } from "./book-result-header.js";
 import { renderIcons } from "../../core/ui.js";
+import { ReplayClock } from "../../shared/replay-clock.js";
+import { hasBlockingOverlay, isElementVisible, isTextInputElement, TEXT_INPUT_SELECTOR } from "../../core/overlays.js";
 
 export { bookFinishLabel, bookModeInfo, paintBookSummary } from "./book-result-header.js";
+export { ReplayClock as BookReplayClock };
 
 const TAPE_ROW_HEIGHT = 30;
 const seconds = ms => `${(Math.max(0, ms || 0) / 1000).toFixed(2)}s`;
 const clockText = ms => `${Math.floor(Math.round((ms || 0) / 1000) / 60)}:${String(Math.round((ms || 0) / 1000) % 60).padStart(2, "0")}`;
-// A single monotonic replay clock. Seeking, changing speed and pausing all
-// sample the same position; no Reader, practice clock or audio is involved.
-export class BookReplayClock {
-    constructor(duration = 0) { this.duration = Math.max(0, duration); this.position = 0; this.speed = 1; this.playing = false; this.anchor = 0; }
-    sample(now) {
-        if (this.playing) {
-            this.position = Math.min(this.duration, this.position + Math.max(0, now - this.anchor) * this.speed);
-            this.anchor = Math.max(this.anchor, now);
-            if (this.position >= this.duration) this.playing = false;
-        }
-        return this.position;
-    }
-    pause(now) { this.sample(now); this.playing = false; }
-    play(now) { if (this.position >= this.duration) this.position = 0; this.anchor = now; this.playing = this.duration > 0; }
-    seek(time) { this.playing = false; this.position = Math.max(0, Math.min(this.duration, Number(time) || 0)); return this.position; }
-    rate(speed, now) { this.sample(now); if ([0.5, 1, 1.5, 2, 3].includes(Number(speed))) this.speed = Number(speed); }
-}
 
 export function bookResultAlias(detail) {
     if (detail?.pending || detail?.silent || detail?.undo) return null;
@@ -71,26 +57,30 @@ export class BookResultCommandGate {
     }
 }
 
-function visible(node) { return !!node && !node.hidden && !node.classList.contains("hidden") && !node.inert && node.getClientRects().length > 0; }
 function resultOwnsInput(root, target) {
-    if (!visible(root) || !isWindowActive()) return false;
-    // Escape closes an open title disclosure before it can continue a run.
-    if (document.querySelector(".book-result-title:not([hidden])[open]")) return false;
-    if (document.body.classList.contains("practice-result-open")) return false;
-    if (visible(document.getElementById("historyModal"))) return false;
-    for (const dialog of document.querySelectorAll('[role="dialog"], [id$="Modal"], .voice-settings-drawer.open, .study-mode-drawer:not(.hidden)')) {
-        if (dialog === root || root.contains(dialog)) continue;
-        if (visible(dialog) && dialog.getAttribute("aria-hidden") !== "true") return false;
-    }
-    const editor = target?.closest?.('input, textarea, select, [contenteditable]:not([contenteditable="false"])');
+    if (!isElementVisible(root) || !isWindowActive()) return false;
+    if (hasBlockingOverlay({ exclude: root, includeMenus: true })) return false;
+    const editor = isTextInputElement(target) ? (target.closest?.(TEXT_INPUT_SELECTOR) || target) : null;
     return !editor || editor === root.querySelector("[data-book-result-command]") ||
-        root.contains(editor) && editor.matches("[data-book-progress], [data-book-speed]");
+        root.contains(editor) && editor.matches?.("[data-book-progress], [data-book-speed]");
+}
+
+// Remember the save chip's original home once across Book and English views
+// so opening one never records the other's toolbar as home.
+let sharedSaveHome = null;
+function bookSaveHome() {
+    if (sharedSaveHome?.node?.isConnected) return sharedSaveHome;
+    const save = document.getElementById("bookPracticeSave");
+    if (save && !save.closest(".book-result-toolbar")) {
+        sharedSaveHome = { node: save, parent: save.parentNode, next: save.nextSibling };
+    }
+    return sharedSaveHome;
 }
 
 export class BookResultView {
-    constructor(root, { action = () => {}, release = () => {} } = {}) {
+    constructor(root, { action = () => {}, release = () => {}, liveIds = root.id === "bookPracticeResult" } = {}) {
         this.root = root; this.action = action; this.release = release; this.escapeAction = "continue";
-        this.listeners = []; this.commandGate = new BookResultCommandGate(); this.clock = new BookReplayClock();
+        this.listeners = []; this.commandGate = new BookResultCommandGate(); this.clock = new ReplayClock();
         this.tapeFocus = new TapeIdle(() => { if (this.projection && this.preview && !this.preview.released) this.renderTape(); }, () => this.clock.playing);
         this.originalChildren = [...root.childNodes];
         this.originalTabIndex = root.getAttribute("tabindex"); root.tabIndex = -1;
@@ -98,7 +88,7 @@ export class BookResultView {
         root.classList.add("book-hybrid-result");
         this.header = document.createElement("div"); this.header.className = "book-result-header";
         this.summary = document.createElement("div"); this.summary.className = "book-result-summary";
-        createBookSummary(this.summary, { live: true });
+        createBookSummary(this.summary, { live: liveIds });
         this.actions = document.createElement("div"); this.actions.className = "book-result-actions";
         const actionButtons = document.createElement("div"); actionButtons.className = "book-result-action-buttons";
         actionButtons.append(...this.originalChildren);
@@ -136,10 +126,7 @@ export class BookResultView {
         this.footer.append(this.toolbar, this.notice);
         // Keep the existing save/retry owner and IDs; while a result is open
         // its symbol joins the toolbar instead of floating over the snapshot.
-        const save = document.getElementById("bookPracticeSave");
-        if (save) {
-            this.saveHome = { node: save, parent: save.parentNode, next: save.nextSibling };
-        }
+        this.saveHome = bookSaveHome();
         this.stage.append(this.content, this.tape);
         root.append(this.header, this.stage, this.graph, this.footer);
         const find = name => root.querySelector(`[data-book-${name}]`); this.find = find;
@@ -177,7 +164,15 @@ export class BookResultView {
         this.listen(this.content, "keydown", event => {
             if (["ArrowUp", "ArrowDown", "PageUp", "PageDown", "Home", "End", " "].includes(event.key)) this.setFollow(false);
         });
-        this.listen(find("history"), "click", () => { this.pause(); document.dispatchEvent(new CustomEvent("book-history-request", { detail: { kind: this.summaryValue?.input_mode === "qwerty" ? "qwerty" : "steno" } })); });
+        this.listen(find("history"), "click", () => {
+            this.pause();
+            document.dispatchEvent(new CustomEvent("book-history-request", {
+                detail: {
+                    kind: this.summaryValue?.input_mode === "qwerty" ? "qwerty" : "steno",
+                    source: this.summaryValue?.source === "english" ? "english" : "book",
+                },
+            }));
+        });
         this.listen(find("release"), "click", () => this.release());
         this.listen(this.tape, "scroll", () => this.paintTapeRows());
         for (const button of this.graph.querySelectorAll("[data-graph-error]")) this.listen(button, "click", () => this.error(Number(button.dataset.graphError)));
@@ -198,7 +193,7 @@ export class BookResultView {
         this.listen(window, "blur", () => { this.pause(); this.showCommands(false, false); });
         this.listen(document, "book-result-covered", () => { this.pause(); this.showCommands(false, false); });
         this.listen(document, "book-history-deleted", event => {
-            if (!visible(root) || event.detail?.id !== this.summaryValue?.id) return;
+            if (!isElementVisible(root) || event.detail?.id !== this.summaryValue?.id) return;
             this.release();
             this.notice.textContent = "Saved summary deleted; current run totals retained";
         });
@@ -245,6 +240,7 @@ export class BookResultView {
         this.qwertyResult = review?.context?.input_mode === "qwerty" ||
             !!review?.preview?.events.some(event => event.type === "edit" && event.input_kind === "qwerty");
         // The save symbol sits in the toolbar, just before History.
+        this.saveHome ||= bookSaveHome();
         if (this.saveHome) this.toolbar.insertBefore(this.saveHome.node, this.find("history"));
         // A stopped run was a reset: Esc on its result keeps resetting, not continuing.
         this.escapeAction = outcome?.reason === "stopped_early" ? "reset" : "continue";
@@ -255,7 +251,7 @@ export class BookResultView {
         this.stopRelease = preview.onRelease?.(() => this.clear(true));
         this.projector = new BookReplayProjector(preview);
         this.full = this.projector.project(Infinity);
-        this.clock = new BookReplayClock(this.full.through_ms);
+        this.clock = new ReplayClock(this.full.through_ms);
         this.graphModel = buildBookResultGraph(preview, this.projector, review?.context?.raw_flag === "NRS");
         this.errors = this.graphModel.errors; this.points = this.graphModel.points;
         this.graphView.load(this.graphModel);
@@ -307,7 +303,7 @@ export class BookResultView {
         const tick = now => {
             this.raf = 0;
             if (this.preview?.released) { this.clear(true); return; }
-            if (!this.preview || !visible(this.root)) { this.pause(); return; }
+            if (!this.preview || !isElementVisible(this.root)) { this.pause(); return; }
             this.clock.sample(now); this.paint();
             // Playback that ran to the end stays on its last time, then settles back to idle.
             if (this.clock.playing) this.raf = requestAnimationFrame(tick); else { this.playLabel(false); this.tapeFocus.wake(); }
@@ -467,7 +463,7 @@ export class BookResultView {
         this.find("input-caption").textContent = outline ? `${outline}${this.selectedStroke.word ? ` · ${this.selectedStroke.word}` : ""}` : "No captured stroke at this position";
     }
     reveal(force = false) {
-        if (!this.rendered?.unit || !visible(this.root)) return;
+        if (!this.rendered?.unit || !isElementVisible(this.root)) return;
         const span = this.rendered.spans[this.projection.current.word_start ?? this.projection.current.target.offset] || this.rendered.spans.at(-1) || this.rendered.unit;
         const box = this.content.getBoundingClientRect(), word = span.getBoundingClientRect();
         // The open graph covers the bottom of the text.
@@ -493,7 +489,7 @@ export class BookResultView {
         this.projector?.release(); this.projector = null;
         this.preview = null; this.full = null; this.projection = null; this.rendered = null; this.selectedStroke = null; this.errorSelection = null; this.errors = []; this.points = [];
         this.tapeFocus.rest(); this.tapeRows = []; this.paintTapeRows(); this.inputView = "tape"; this.renderInputView();
-        this.clock = new BookReplayClock(); this.content.replaceChildren();
+        this.clock = new ReplayClock(); this.content.replaceChildren();
         this.graph.hidden = true; this.tape.hidden = true; this.summary.hidden = false;
         this.root.classList.remove("is-graph-open", "has-result-input");
         this.stage.hidden = true; this.find("replay-controls").hidden = true; this.find("release").hidden = true;
@@ -504,7 +500,7 @@ export class BookResultView {
         this.notice.dataset.previewState = "unavailable";
     }
     restoreSaveStatus() {
-        if (!this.saveHome?.parent) return;
+        if (!this.saveHome?.parent || !this.toolbar.contains(this.saveHome.node)) return;
         const { node, parent, next } = this.saveHome;
         parent.insertBefore(node, next?.parentNode === parent ? next : null);
     }

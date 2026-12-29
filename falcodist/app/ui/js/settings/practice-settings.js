@@ -93,10 +93,6 @@ export function initPracticeSettings() {
       toggleSettingsDrawer("practiceSettingsDrawer", false);
       (practiceDrawer?.settingsOpener || openBtn)?.focus();
     };
-    practiceDrawer?.addEventListener("keydown", event => {
-      if (event.key !== "Escape" || event.defaultPrevented) return;
-      event.preventDefault(); event.stopPropagation(); closeBtn.click();
-    });
   }
   if (hideBtn && !hideBtn.dataset.wired) {
     hideBtn.dataset.wired = "1";
@@ -114,7 +110,11 @@ export function initPracticeSettings() {
   const openVoice = document.getElementById("lessonOpenVoiceDrawer");
   if (openVoice && !openVoice.dataset.wired) {
     openVoice.dataset.wired = "1";
-    openVoice.onclick = () => toggleSettingsDrawer("voiceSettingsDrawer", true);
+    openVoice.onclick = () => {
+      const voiceDrawer = document.getElementById("voiceSettingsDrawer");
+      if (voiceDrawer) voiceDrawer.settingsOpener = openVoice;
+      toggleSettingsDrawer("voiceSettingsDrawer", true);
+    };
   }
 
   renderIcons();

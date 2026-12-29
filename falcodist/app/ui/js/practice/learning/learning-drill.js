@@ -52,6 +52,8 @@ function movable(run, index, target) {
         && entry.phrase !== target.phrase && entry.reservedFor === null && entry.naturalOf === null);
 }
 
+const MAX_RECOVERY_STEPS = 4000;
+
 // Moves only the deficit of unpractised words into the gap, keeping eligible ones
 // already there, and searches other orders when equal words or repeats interfere.
 function recovery(run, index, target, repeat) {
@@ -60,6 +62,7 @@ function recovery(run, index, target, repeat) {
     const eligible = movable(run, index, target);
     if (eligible.length < min) return { reason: "exhausted_unseen" };
     const placed = { ...repeat, minGap: min };
+    let steps = 0;
     for (const gap of shuffled(range(min, Math.min(max, eligible.length)))) {
         const windowIds = new Set(queue.slice(index + 1, index + 1 + gap).map(entry => entry.attemptId));
         const local = eligible.filter(entry => windowIds.has(entry.attemptId));
@@ -102,6 +105,7 @@ function recovery(run, index, target, repeat) {
             // Equal words never sit back to back, nor straight after the miss.
             const failed = new Set();
             const arrange = (remaining, ordered) => {
+                if (++steps > MAX_RECOVERY_STEPS) return null;
                 if (!remaining.length) {
                     const candidate = prefix.concat(ordered.map(entry => ({ ...entry, role: "buffer", reservedFor: placed.attemptId })), placed, suffix);
                     return run.validSpacing(candidate) ? { queue: candidate, at: index + 1 + gap } : null;
@@ -121,8 +125,10 @@ function recovery(run, index, target, repeat) {
             return arrange(shuffled(buffer), []);
         };
         const choose = (from, chosen) => {
-            if (chosen.length === deficit) return build(chosen);
+            if (steps > MAX_RECOVERY_STEPS) return null;
+            if (chosen.length === deficit) { steps++; return build(chosen); }
             for (let i = from; i <= donors.length - (deficit - chosen.length); i++) {
+                if (steps > MAX_RECOVERY_STEPS) return null;
                 const result = choose(i + 1, chosen.concat(donors[i]));
                 if (result) return result;
             }
@@ -130,6 +136,7 @@ function recovery(run, index, target, repeat) {
         };
         const result = choose(0, []);
         if (result) return result;
+        if (steps > MAX_RECOVERY_STEPS) break;
     }
     return { reason: "blocked_spacing" };
 }
@@ -155,6 +162,7 @@ function recycled(run, index, target, repeat, draft) {
     const suffix = queue.slice(index + 1).filter(entry => !movedIds.has(entry.attemptId));
     const placed = { ...repeat, minGap: min };
 
+    let steps = 0;
     for (const gap of shuffled(range(min, max))) {
         if (eligible.length > gap) continue;
         const template = prefix.concat(range(0, gap - 1).map(slot => ({ attemptId: -slot - 1, phrase: "", role: "recycled", naturalOf: null })), placed, suffix);
@@ -162,6 +170,7 @@ function recycled(run, index, target, repeat, draft) {
         const allowed = (entry, offset) => run.allowedAt(template, prefix.length + offset, entry.phrase);
         const failed = new Set();
         const arrange = (remaining, ordered) => {
+            if (++steps > MAX_RECOVERY_STEPS) return null;
             if (ordered.length === gap) return remaining.length ? null : ordered;
             const offset = ordered.length;
             const previous = ordered[offset - 1]?.entry.phrase || target.phrase;

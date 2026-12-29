@@ -351,10 +351,14 @@ export function orderHelperPaths(paths, preference = "short", selected = "", phr
         const symbolsA = !!a.path.symbol_only, symbolsB = !!b.path.symbol_only;
         if (symbolsA !== symbolsB) return Number(symbolsB) - Number(symbolsA);
         // A capital only a later command can add doesn't outweigh one stroke for a
-        // whole repeated mark ("..."); a wrong capital still does.
-        const nextRank = (path, other) => path.spam && !other.spam && path.next_rank < 2 ? 0 : path.next_rank || 0;
-        if (symbolsA) return nextRank(a.path, b.path) - nextRank(b.path, a.path) || symbolRank(a.path) - symbolRank(b.path) ||
-            (a.path.spam && b.path.spam ? b.path.span.end - a.path.span.end : 0) ||
+        // whole repeated mark ("..."); a wrong capital still does. Keep every key
+        // unary so the comparator is always a strict weak ordering.
+        const effectiveNextRank = path => path.spam && (path.next_rank || 0) < 2 ? 0 : path.next_rank || 0;
+        const spamSpan = path => path.spam ? path.span.end : 0;
+        if (symbolsA) return effectiveNextRank(a.path) - effectiveNextRank(b.path) ||
+            symbolRank(a.path) - symbolRank(b.path) ||
+            spamSpan(b.path) - spamSpan(a.path) ||
+            (a.path.next_rank || 0) - (b.path.next_rank || 0) ||
             // Both fit here, so glue that nothing needs loses.
             Number(!!a.path.format_after?.attach_next) - Number(!!b.path.format_after?.attach_next) ||
             (a.path.punctuation_rank || 0) - (b.path.punctuation_rank || 0) ||

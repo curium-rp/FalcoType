@@ -85,7 +85,10 @@ export function toggleCurriculumModal() {
 }
 
 function closeLessonMenu() {
-  document.querySelectorAll(".menubar-item.open").forEach((el) => el.classList.remove("open"));
+  document.querySelectorAll(".menubar-item.open").forEach((el) => {
+    el.classList.remove("open");
+    el.querySelector("[aria-expanded]")?.setAttribute("aria-expanded", "false");
+  });
   document.getElementById("settingsMenuTrigger")?.classList.remove("open");
 }
 
@@ -143,6 +146,9 @@ wireCurriculum();
 
 document.addEventListener("practice-groups-change", () => {
   refreshPracticeCurriculum();
+  if (lapwingDrill() && (curriculum.activeTab === "lapwing" || getLapwingChapters())) {
+    renderLapwingTOC();
+  }
 });
 document.addEventListener("practice-lesson-change", () => {
   paintAll();

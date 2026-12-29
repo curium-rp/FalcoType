@@ -135,7 +135,8 @@ export class BookInputDisplay {
 export function bookTapeStatus(row) {
     if (row.isUndone) return "−";
     if (row.undo) return "*";
-    if (row.note) return /\bEnter\b/u.test(row.note) ? "⏎" : "◆";
+    const note = row.note || (!row.word && row.tags?.length ? row.tags.join(" · ") : "");
+    if (note) return /\bEnter\b/i.test(note) ? "⏎" : "◆";
     if (row.skip) return "×";
     return row.done ? "+" : "~";
 }

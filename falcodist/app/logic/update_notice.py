@@ -5,41 +5,11 @@ only those numbers are compared. Checked on each startup so a newer release
 briefly appears in the UI and fades out. Offline, rate-limited or no release yet: None.
 """
 
-import json
-import re
-import urllib.request
+from .updater import _shared as _app_updater, updater
 
-from ..config import APP_NAME, APP_VERSION, RELEASES_API
-
-
-def _numbers(text):
-    match = re.search(r"\d+(?:\.\d+)*", text or "")
-    parts = [int(n) for n in match.group().split(".")] if match else []
-    while parts and parts[-1] == 0:
-        parts.pop()
-    return tuple(parts)
-
-
-def _fetch_latest():
-    request = urllib.request.Request(RELEASES_API, headers={
-        "Accept": "application/vnd.github+json",
-        "User-Agent": APP_NAME,
-    })
-    try:
-        with urllib.request.urlopen(request, timeout=5) as response:
-            return json.load(response)
-    except Exception:
-        return None
+_numbers = _app_updater.parse_version_numbers
 
 
 def pending_notice():
-    """Return the latest newer release to announce, or None."""
-    release = _fetch_latest()
-    if not isinstance(release, dict):
-        return None
-    tag = str(release.get("tag_name") or "")
-    url = str(release.get("html_url") or "")
-    latest = _numbers(tag)
-    if not latest or latest <= _numbers(APP_VERSION) or not url.startswith("https://github.com/"):
-        return None
-    return {"version": "v" + re.search(r"\d+(?:\.\d+)*", tag).group(), "url": url}
+    """Return the latest newer release to announce (with .zip metadata), or None."""
+    return updater.check_notice(timeout=5.0)

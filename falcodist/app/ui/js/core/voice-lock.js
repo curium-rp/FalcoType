@@ -3,6 +3,10 @@
 // its own lock; the controls come back when none is held. The blending modal is
 // LocalReader's, so its buttons are blocked here by id instead of at the source.
 const DISABLED = ["voiceSelect", "speedRange", "speedValBtn", "speedStepUp", "speedStepDown", "drawerBlendMasterToggleBtn"];
+const LOCKED_IDS = [
+  "voiceSelect", "speedRange", "speedValBtn", "speedStepperBox",
+  "drawerBlendToggleContainer", "blendToggleContainer", "blendApplyBtn", "blendMgrApplyNowBtn",
+];
 const BLOCKED = "#voiceSelect, #speedRange, #speedValBtn, #speedStepperBox, #drawerBlendToggleContainer, "
   + "#blendToggleContainer, #blendApplyBtn, #blendMgrApplyNowBtn";
 const RUN_NAMES = { practice: "a Practice lesson" };
@@ -21,7 +25,12 @@ export function holdVoiceLock(owner, held) {
 
 function paint() {
   const locked = isVoiceLocked();
-  document.documentElement.toggleAttribute("data-voice-locked", locked);
+  // Scope the lock attribute to the affected controls instead of <html> so
+  // starting a run never invalidates styles across the entire document.
+  for (const id of LOCKED_IDS) {
+    const el = document.getElementById(id);
+    if (el) el.toggleAttribute("data-voice-locked", locked);
+  }
   for (const id of DISABLED) {
     const el = document.getElementById(id);
     if (el) el.disabled = locked;

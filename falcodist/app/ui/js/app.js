@@ -2,7 +2,7 @@
 import "./settings/editing-rows.js";
 import { state, applyDocumentUiLang } from "./core/state.js";
 import { fetchJSON } from "./core/api.js";
-import { loadStartup } from "./core/startup.js";
+import { loadStartup, warmTypingStartup } from "./core/startup.js";
 import { loadAllZones, reloadZones, getZone, saveZone } from "./core/settings-zones.js";
 import {
   renderIcons,
@@ -12,6 +12,7 @@ import {
   toggleSettingsDrawer,
   closeAllDrawers,
 } from "./core/ui.js";
+import { focusTypingInput, isElementVisible, shouldGuardStageButtonKey } from "./core/overlays.js";
 import { updateEngineStatusUI, openModelManagerModal } from "./reader/downloader.js";
 import "./reader/language-packs.js";
 import { renderPracticeLibrary } from "./practice/curriculum.js";
@@ -31,6 +32,9 @@ import { mountHistoryUI } from "./history/history.js";
 import { initShortcuts } from "./shortcuts.js";
 import { initVoiceBlending } from "./localreader/blending.js";
 import { initPractice } from "./practice/practice.js";
+import { warmPracticeCaretMaps } from "./practice/run/outlines.js";
+import { initStenoEngine } from "./steno-app/steno-engine.js";
+import { isDictReady } from "./steno-app/steno-dict.js";
 import { initPracticeBars } from "./practice/practice-bars.js";
 import { initFocusNotice } from "./shared/focus-notice.js";
 import { initWakeLock } from "./core/wakelock.js";
@@ -44,7 +48,6 @@ import { loadCustomLayout } from "./settings/customize.js";
 import { initPaperTape } from "./practice/paper-tape.js";
 import { initNormalKeyboard } from "./keyboard/keyboard.js";
 import { flushHistoryWrites, initBookHistorySaving } from "./practice/practice-result.js";
-import "./steno-app/steno-test-bot.js";
 
 
 window.state = state;
@@ -61,6 +64,9 @@ async function init() {
   await loadCustomLayout();
   await initThemeSystem();
   const startup = loadStartup();
+  // Start restoring the saved theory & dictionary right after settings arrive,
+  // before Practice or Book mounts, so the right dictionary loads once.
+  void initStenoEngine();
   try {
     const settings = getZone("app.voice");
     // Rules/Ignore UI removed; keep empty arrays so TTS payloads stay defined.
@@ -145,7 +151,7 @@ async function init() {
   initWakeLock();
 
   window.loadVoices = loadVoices;
-  try { await loadVoices(); } catch (e) { console.error(e); }
+  const voicesReady = loadVoices().catch((e) => console.error(e));
   try {
     await renderPracticeLibrary();
     // The activity's last pick; with none saved, nothing opens.
@@ -164,6 +170,9 @@ async function init() {
     }
   } catch (e) { console.error(e); }
 
+  warmTypingStartup({ isDictReady, onDictReady: () => warmPracticeCaretMaps() });
+  await voicesReady;
+
   startStatusPolling();
   initToast();
   void showUpdateNotice();
@@ -176,6 +185,7 @@ async function mountDebugTools() {
     const config = await fetchJSON("/api/debug/config");
     if (!config.enabled) return;
     (await import("./book/book-trace.js")).enableBookTrace();
+    await import("./steno-app/steno-test-bot.js");
     const { mountAutopilot } = await import("./debug/autopilot.js");
     mountAutopilot({ runsDir: config.runs_dir, plover: config.plover });
   } catch (e) {
@@ -398,26 +408,28 @@ if (modelManagerBtn) {
   };
 }
 
-document.getElementById("voiceSettingsBtn").onclick = () => toggleSettingsDrawer("voiceSettingsDrawer", true);
+const voiceSettingsBtn = document.getElementById("voiceSettingsBtn");
+if (voiceSettingsBtn) {
+  voiceSettingsBtn.onclick = () => {
+    const drawer = document.getElementById("voiceSettingsDrawer");
+    if (drawer) drawer.settingsOpener = voiceSettingsBtn;
+    toggleSettingsDrawer("voiceSettingsDrawer", true);
+  };
+}
 document.getElementById("closeDrawerBtn").onclick = () => toggleSettingsDrawer("voiceSettingsDrawer", false);
 
 document.getElementById("drawerOverlay").onclick = () => closeAllDrawers();
 
 initSidebar();
 
-// Global guard: In practice mode, pressing Space/Enter while any BUTTON has focus must never click the button
+// Global guard: on the bare typing stage (no overlay, menu, or result open),
+// pressing Space/Enter while a stage-chrome <button> kept focus must not click it.
 window.addEventListener("keydown", (e) => {
-  if (document.body.classList.contains("practice-mode")) {
-    if (e.key === " " || e.key === "Spacebar" || e.key === "Enter") {
-      const active = document.activeElement;
-      if (active && active.tagName === "BUTTON") {
-        e.preventDefault();
-        e.stopPropagation();
-        active.blur();
-        document.getElementById(state.bookPractice ? "bookPracticeInput" : "practiceInput")?.focus({ preventScroll: true });
-      }
-    }
-  }
+  if (!shouldGuardStageButtonKey(e)) return;
+  e.preventDefault();
+  e.stopPropagation();
+  document.activeElement?.blur?.();
+  focusTypingInput();
 }, true);
 
 const engineStatusBtn = document.getElementById("engineStatusBtn");
@@ -588,9 +600,17 @@ document.addEventListener("click", (e) => {
   }
 });
 
-document.addEventListener("keydown", (e) => {
-  if (e.key === "Escape") closeSettingHelp();
+window.addEventListener("keydown", (e) => {
+  if (e.key !== "Escape" || !isElementVisible(settingHelpPopup)) return;
+  e.preventDefault();
+  e.stopImmediatePropagation();
+  closeSettingHelp();
+}, true);
+
+document.addEventListener("settings-drawer-change", (e) => {
+  if (!e.detail?.open) closeSettingHelp();
 });
+document.addEventListener("settings-palette-open", closeSettingHelp);
 
 let lastSysState = null;
 let _wasSysDownloading = false;
