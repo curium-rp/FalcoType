@@ -42,7 +42,17 @@ Download the latest Windows installer from [Releases](../../releases) and run it
 
 ---
 
-### 🍎🐧 macOS & Linux (Virtual Environment with `uv`)
+### 🍎 macOS — Installer Script (Recommended)
+
+> **Note:** macOS has not been tested on physical hardware yet — minor issues may occur. See [`install.sh`](https://github.com/curium-rp/FalcoType/blob/main/install.sh) for details, or use the manual `uv` setup below.
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/curium-rp/FalcoType/main/install.sh | sh
+```
+
+---
+
+### 🍎🐧 macOS & Linux — Manual (Virtual Environment with `uv`)
 
 > **Note:** Tested on Windows; Linux was only tested in VMware/WSL (not a full bare-metal install), and macOS has not been tested on real hardware yet. You may run into issues — please report them.
 
@@ -106,6 +116,21 @@ uv run falcotype_app.py
 > ```
 
 *`uv pip` and `uv run` automatically detect and use the `.venv` on subsequent runs.*
+
+<details>
+<summary><strong>Uninstalling</strong></summary>
+
+<br>
+
+- **Windows (`.exe`):** Uninstall **FalcoType** from Windows *Settings → Installed apps*.
+- **macOS (`install.sh`):**
+  ```bash
+  curl -fsSL https://raw.githubusercontent.com/curium-rp/FalcoType/main/install.sh | sh -s -- --uninstall
+  ```
+- **Manual install:** Delete the `FalcoType` folder (including `falcodist/.venv`).
+- **Remove `uv` (optional):** Follow the uninstallation steps at [docs.astral.sh/uv](https://docs.astral.sh/uv/getting-started/installation/).
+
+</details>
 
 ---
 
